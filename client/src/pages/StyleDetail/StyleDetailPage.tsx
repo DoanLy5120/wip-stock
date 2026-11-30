@@ -1,0 +1,127 @@
+import React from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+
+import { levelVars } from "@/constants/wip";
+import { T } from "@/constants/wipLabels";
+import { apiErrorMessage } from "@/utils/apiError";
+
+import DetailSkeleton from "./components/DetailSkeleton";
+import NplPanel from "./components/NplPanel";
+import RouteFlow from "./components/RouteFlow";
+import StyleSummary from "./components/StyleSummary";
+import { useStyleDetail } from "./hooks/useStyleDetail";
+
+const StyleDetailPage = () => {
+  const { style } = useParams<{ style: string }>();
+  const [searchParams] = useSearchParams();
+  const wo = searchParams.get("wo") ?? undefined;
+  const navigate = useNavigate();
+  const detailQuery = useStyleDetail(style, wo);
+  const data = detailQuery.data;
+
+  const goBack = () => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) navigate(-1);
+    else navigate("/");
+  };
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <h1 className="brand-title">{T.titleMain}</h1>
+      </header>
+
+      <main className="main">
+        {detailQuery.isLoading ? <DetailSkeleton /> : null}
+
+        {!detailQuery.isLoading && (detailQuery.isError || !data) ? (
+          <div className="style-detail">
+            <div className="sd-bar">
+              <button
+                type="button"
+                className="sd-back"
+                onClick={goBack}
+                title={T.sdBackTip}
+              >
+                <span className="sd-back-ico" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="m15 18-6-6 6-6" />
+                  </svg>
+                </span>
+                {T.sdBack}
+              </button>
+            </div>
+            <section className="sd-card">
+              <div className="table-empty">
+                <b>{T.loadError}</b>
+                <span>
+                  {!wo
+                    ? "Please select a WO from the Overview."
+                    : apiErrorMessage(
+                        detailQuery.error,
+                        `Style ${style ?? ""} - WO ${wo} is not in WIP.`,
+                      )}
+                </span>
+                <button
+                  type="button"
+                  className="scope-reset"
+                  onClick={() => void detailQuery.refetch()}
+                >
+                  {T.retry}
+                </button>
+              </div>
+            </section>
+          </div>
+        ) : null}
+
+        {data ? (
+          <div className="style-detail" style={levelVars(data.lot.level)}>
+            <div className="sd-bar">
+              <button
+                type="button"
+                className="sd-back"
+                onClick={goBack}
+                title={T.sdBackTip}
+              >
+                <span className="sd-back-ico" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="m15 18-6-6 6-6" />
+                  </svg>
+                </span>
+                {T.sdBack}
+              </button>
+              <span className="sd-crumb">
+                <i className="sd-crumb-dot" style={levelVars(data.lot.level)} />
+                {data.sittingIn}
+              </span>
+            </div>
+
+            <StyleSummary
+              lot={data.lot}
+              sittingIn={data.sittingIn}
+              tone={levelVars(data.lot.level)}
+            />
+            <RouteFlow nodes={data.flow} />
+            <NplPanel sheet={data.npl} />
+          </div>
+        ) : null}
+      </main>
+    </div>
+  );
+};
+
+export default StyleDetailPage;

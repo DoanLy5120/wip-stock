@@ -1,0 +1,70 @@
+import React from 'react';
+
+import type { WipLot } from '@/types/api';
+import { dmy, money, num, ymd } from '@/constants/wip';
+import { T } from '@/constants/wipLabels';
+
+interface StyleSummaryProps {
+  lot: WipLot;
+  sittingIn: string;
+  tone: Record<string, string>;
+}
+
+const StyleSummary = ({ lot, sittingIn, tone }: StyleSummaryProps) => (
+  <section className="sd-card sd-summary">
+    <div className="sd-ident">
+      <div className="sd-title">
+        <h2>{lot.style ?? '—'}</h2>
+        <span className="sd-wo">{lot.wo ?? '—'}</span>
+        {lot.isDuplicate ? <span className="dup-tag">{T.dupTag}</span> : null}
+      </div>
+
+      <div className="sd-facts">
+        <span className="sd-fact">
+          <span>MO</span>
+          <b>{lot.mo}</b>
+        </span>
+        <span className="sd-fact">
+          <span>{T.cols.buyer}</span>
+          <b>{lot.buyer ?? '—'}</b>
+        </span>
+        <span className="sd-fact">
+          <span>WO Qty</span>
+          <b>{num(lot.qty)} {T.pcs}</b>
+        </span>
+        <span className="sd-fact">
+          <span>MO WIP Value</span>
+          <b>{money(lot.moWipValue)}</b>
+        </span>
+      </div>
+    </div>
+
+    <div className="sd-metrics">
+      <div className="sd-metric">
+        <span>{T.sdAge}</span>
+        <b className="sd-age" style={tone}>
+          {lot.ageDays ?? '—'}
+        </b>
+        <em>
+          {lot.ageDays !== null ? T.sdDaysWord(lot.ageDays) : '—'}
+        </em>
+      </div>
+
+      <div className="sd-metric">
+        <span>{T.cols.latest}</span>
+        <b>{ymd(lot.lastSwipeDate)}</b>
+        <em>
+          {lot.idleDays !== null ? T.sdIdle(lot.idleDays) : '—'}
+        </em>
+      </div>
+
+      <div className="sd-metric is-now">
+        <span>{T.sdStage}</span>
+        <b style={tone}>{sittingIn}</b>
+        <em>{T.sdSince(dmy(lot.stageStartDate))}</em>
+      </div>
+    </div>
+  </section>
+);
+
+export default StyleSummary;

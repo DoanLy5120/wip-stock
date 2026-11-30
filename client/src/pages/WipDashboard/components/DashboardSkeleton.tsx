@@ -1,0 +1,77 @@
+import React from 'react';
+
+import { Skeleton } from '@/components/Skeleton';
+
+/** Layout-isomorphic placeholder: four age cards + the stage table card. */
+const DashboardSkeleton = () => (
+  <>
+    <div className="color-grid">
+      {[0, 1, 2, 3].map((level) => (
+        <div key={level} className="color-card">
+          <Skeleton style={{ height: 12, width: 96 }} />
+          <Skeleton style={{ marginTop: 4, height: 28, width: 112 }} />
+          <Skeleton style={{ marginTop: 4, height: 12, width: 144 }} />
+        </div>
+      ))}
+    </div>
+    <section className="detail is-on">
+      <div className="detail-card">
+        <div className="detail-head">
+          <Skeleton style={{ height: 16, width: 144 }} />
+          <Skeleton style={{ height: 32, width: 256 }} />
+        </div>
+        <div className="detail-body">
+          <div className="stage-groups">
+            {[0, 1].map((block) => (
+              <section key={block} className="stage-block">
+                <div className="stage-block-head">
+                  <Skeleton style={{ height: 24, width: 28 }} />
+                  <Skeleton style={{ height: 16, width: 160 }} />
+                  <Skeleton style={{ marginLeft: 'auto', height: 12, width: 192 }} />
+                </div>
+                <table className="dept">
+                  <thead>
+                    <tr>
+                      <th>Style</th>
+                      <th>PO</th>
+                      <th>Buyer</th>
+                      <th>Product Type</th>
+                      <th className="r">Qty</th>
+                      <th>Start date</th>
+                      <th>Lastest Date</th>
+                      <th>Bottleneck step</th>
+                      <th className="r">Idle days</th>
+                      <th className="r">SMV (M)</th>
+                      <th>Remark</th>
+                      <th>Alert</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[0, 1, 2, 3, 4].map((row) => (
+                      <tr key={row}>
+                        <td><Skeleton style={{ height: 16, width: 96 }} /></td>
+                        <td><Skeleton style={{ height: 12, width: 64 }} /></td>
+                        <td><Skeleton style={{ height: 12, width: 64 }} /></td>
+                        <td><Skeleton style={{ height: 12, width: 64 }} /></td>
+                        <td><Skeleton style={{ marginLeft: 'auto', height: 12, width: 48 }} /></td>
+                        <td><Skeleton style={{ height: 12, width: 48 }} /></td>
+                        <td><Skeleton style={{ height: 12, width: 48 }} /></td>
+                        <td><Skeleton style={{ height: 12, width: 80 }} /></td>
+                        <td><Skeleton style={{ marginLeft: 'auto', height: 12, width: 32 }} /></td>
+                        <td><Skeleton style={{ marginLeft: 'auto', height: 12, width: 32 }} /></td>
+                        <td><Skeleton style={{ height: 16, width: '100%' }} /></td>
+                        <td><Skeleton style={{ height: 16, width: 64 }} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  </>
+);
+
+export default DashboardSkeleton;
