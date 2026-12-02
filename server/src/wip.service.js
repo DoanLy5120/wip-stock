@@ -1,6 +1,6 @@
-import { getPool, sql } from './db.js';
+import { getPool, sql } from "./db.js";
 
-export const WIP_LEVEL_KEYS = ['green', 'yellow', 'orange', 'red'];
+export const WIP_LEVEL_KEYS = ["green", "yellow", "orange", "red"];
 export const WIP_BLOCK_MIN_DAYS = 2;
 export const WIP_REMARK_MAX = 120;
 
@@ -44,11 +44,10 @@ export const WIP_REMARK_MAX = 120;
 //   JOIN dim.department d ON d.DeptID = s.DeptID
 //   JOIN dim.product_type pt ON pt.FamilyCode = s.FamilyCode`;
 
-const number = (value) => (value === null || value === undefined ? 0 : Number(value));
+const number = (value) =>
+  value === null || value === undefined ? 0 : Number(value);
 
-const nullableNumber = (value) =>
-  value == null ? null : Number(value);
-
+const nullableNumber = (value) => (value == null ? null : Number(value));
 
 const toLot = (row) => ({
   stockId: nullableNumber(row.stockId),
@@ -94,19 +93,17 @@ const toLot = (row) => ({
   isDuplicate: false,
   remark: row.remark ?? null,
   remarkDate: row.remarkDate ?? null,
-  remarkBy: row.remarkBy ?? null
+  remarkBy: row.remarkBy ?? null,
 });
-
 
 const dayDiff = (from, to) => {
   if (!from || !to) return null;
 
   return Math.round(
-    (Date.parse(`${to}T00:00:00Z`) -
-     Date.parse(`${from}T00:00:00Z`)) / 86400000
+    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
+      86400000,
   );
 };
-
 
 export async function getAsOf() {
   const pool = await getPool();
@@ -118,13 +115,10 @@ export async function getAsOf() {
   return result.recordset[0].asOf;
 }
 
-
 async function getOverviewData(asOf) {
-    const pool = await getPool();
+  const pool = await getPool();
 
-    const result = await pool.request()
-        .input('asOf', sql.Date, asOf)
-        .batch(`
+  const result = await pool.request().input("asOf", sql.Date, asOf).batch(`
             SET NOCOUNT ON;
 
             DROP TABLE IF EXISTS #WIP_MO, #IssueData, #WOData, #RoutingData, #ScanData, #StepData;
@@ -136,7 +130,7 @@ async function getOverviewData(asOf) {
                 SELECT mo_no, goods_type_desc, goods_no, goods_name, effect_no, unit_no, goods_no_cip,
                        SUM(end_qty) AS end_qty, SUM(end_usd) AS end_usd
                 FROM [RDS].erp_t8_GI.dbo.sfc_mo_ctrl_WIP_IT
-                WHERE mo_no = 'MOGIB261030006'
+                WHERE mo_no = 'MOGIB261103008'
                 GROUP BY mo_no, goods_type_desc, goods_no, goods_name, effect_no, unit_no, goods_no_cip
                 HAVING SUM(end_qty) > 0 AND SUM(end_usd) > 0
             ) d
@@ -147,7 +141,7 @@ async function getOverviewData(asOf) {
             INTO #IssueData
             FROM [RDS].erp_t8_GI.dbo.scm_out2 d
             JOIN [RDS].erp_t8_GI.dbo.scm_out1 h ON h.sheet_no = d.sheet_no
-            WHERE h.sheet_type = 'WLAGI' AND h.check_date IS NOT NULL AND d.mo_no = 'MOGIB261030006'
+            WHERE h.sheet_type = 'WLAGI' AND h.check_date IS NOT NULL AND d.mo_no = 'MOGIB261103008'
             GROUP BY d.mo_no;
 
             -- 3. Work Order
@@ -157,7 +151,7 @@ async function getOverviewData(asOf) {
                        TRIM(ExtField10) AS CustomerStyle, OrderNo AS PO, Buyer, ExtField01 AS ProductType,
                        ExtField09 AS ItemCode, Qty AS OrderQty, ShipDate
                 FROM pywrkord
-                WHERE ExtField07 = ''MOGIB261030006''
+                WHERE ExtField07 = ''MOGIB261103008''
             ');
 
             -- 4. Production Routing
@@ -166,7 +160,7 @@ async function getOverviewData(asOf) {
                 SELECT TRIM(WrkOrder) AS WrkOrder, TRIM(Process) AS Process, StepNo, NextStep,
                        Description AS StepName, FirstStep, LastStep, StepTime AS SMV
                 FROM pywrkstp
-                WHERE WrkOrder = ''1X539210C#689-1-T8''
+                WHERE WrkOrder = ''M27-M268-N0K-NK-56A#709-1-T8''
             ');
 
             -- 5. Scan Data
@@ -177,7 +171,7 @@ async function getOverviewData(asOf) {
             FROM OPENQUERY(IGARMENT, '
                 SELECT WrkOrder, StepNo, RegDate, Qty
                 FROM pyregsum
-                WHERE WrkOrder = ''1X539210C#689-1-T8''
+                WHERE WrkOrder = ''M27-M268-N0K-NK-56A#709-1-T8''
             ')
             GROUP BY TRIM(WrkOrder), StepNo;
 
@@ -245,11 +239,15 @@ async function getOverviewData(asOf) {
             LEFT JOIN #WOData w ON m.mo_no COLLATE DATABASE_DEFAULT = w.MO COLLATE DATABASE_DEFAULT
             LEFT JOIN #IssueData i ON m.mo_no = i.mo_no
             LEFT JOIN StageRanked s ON w.WrkOrder = s.WrkOrder AND s.rn = 1
-            LEFT JOIN StepRanked b ON s.WrkOrder = b.WrkOrder AND s.Process = b.Process AND b.rn = 1
+            LEFT JOIN StepRanked b ON s.WrkOrder = b.WrkOrder AND s.Process = b.Process
+                 AND b.rn = 1 AND s.IdleDays > 2 AND s.PendingQty > 0
             OUTER APPLY (
                 SELECT TOP 1 h.remark, h.created_at, h.created_by
                 FROM dbo.bi_wip_bottleneck_history h
-                WHERE h.wrk_order = w.WrkOrder COLLATE DATABASE_DEFAULT AND h.process = s.Process COLLATE DATABASE_DEFAULT
+                WHERE h.wrk_order = w.WrkOrder COLLATE DATABASE_DEFAULT
+                  AND h.process = s.Process COLLATE DATABASE_DEFAULT
+                  AND h.last_swipe_date = s.LastDate AND h.resolved_date IS NULL
+                  AND s.IdleDays > 2 AND s.PendingQty > 0
                 ORDER BY h.created_at DESC, h.id DESC
             ) h
             ORDER BY ageDays DESC, idleDays DESC;
@@ -258,49 +256,48 @@ async function getOverviewData(asOf) {
             DROP TABLE IF EXISTS #StepData, #ScanData, #RoutingData, #WOData, #IssueData, #WIP_MO;
         `);
 
-    return result.recordset;
+  return result.recordset;
 }
-
 
 async function openRowsAuditFilter(audit) {
-  return audit ? '' : 'AND s.IsDuplicate = 0';
+  return audit ? "" : "AND s.IsDuplicate = 0";
 }
-
 
 export async function getSummary(audit) {
   const asOf = await getAsOf();
   const rows = (await getOverviewData(asOf)).map(toLot);
 
   const summarize = (items) => ({
-    styles: new Set(items.map(r => r.style).filter(Boolean)).size,
-    qty: items.reduce((sum, r) => sum + number(r.qty), 0)
+    styles: new Set(items.map((r) => r.style).filter(Boolean)).size,
+    qty: items.reduce((sum, r) => sum + number(r.qty), 0),
   });
 
   const sumMoValue = (items) => {
     const moValues = new Map();
-    items.forEach(r => {
+    items.forEach((r) => {
       if (r.mo) moValues.set(r.mo, number(r.moWipValue));
     });
     return [...moValues.values()].reduce((sum, v) => sum + v, 0);
   };
 
   const buckets = WIP_LEVEL_KEYS.map((key, level) => {
-    const items = rows.filter(r => r.level === level);
+    const items = rows.filter((r) => r.level === level);
 
     return {
-      level, key,
+      level,
+      key,
       ...summarize(items),
       usd: sumMoValue(items),
-      stageCount: new Set(items.map(r => r.deptId)).size
+      stageCount: new Set(items.map((r) => r.deptId)).size,
     };
   });
 
-  const processList = [...new Set(rows.map(r => r.deptId))];
+  const processList = [...new Set(rows.map((r) => r.deptId))];
 
   const stages = processList.map((id, index) => {
-    const items = rows.filter(r => r.deptId === id);
-    const levels = WIP_LEVEL_KEYS.map((_, level) =>
-      items.filter(r => r.level === level).length
+    const items = rows.filter((r) => r.deptId === id);
+    const levels = WIP_LEVEL_KEYS.map(
+      (_, level) => items.filter((r) => r.level === level).length,
     );
 
     return {
@@ -312,7 +309,7 @@ export async function getSummary(audit) {
       usd: null,
       levels,
       dupCount: 0,
-      maxLevel: Math.max(0, ...items.map(r => r.level ?? 0))
+      maxLevel: Math.max(0, ...items.map((r) => r.level ?? 0)),
     };
   });
 
@@ -322,47 +319,47 @@ export async function getSummary(audit) {
     stages,
     dupCount: 0,
     totalStyles: summarize(rows).styles,
-    totalUsd: sumMoValue(rows)
+    totalUsd: sumMoValue(rows),
   };
 }
-
-
 
 export async function getLots({ level, q, audit } = {}) {
   const asOf = await getAsOf();
   let rows = (await getOverviewData(asOf)).map(toLot);
 
-  const keyword = String(q || '').trim().toLowerCase();
-  const levelValue = level == null || level === ''
-    ? null : Number(level);
+  const keyword = String(q || "")
+    .trim()
+    .toLowerCase();
+  const levelValue = level == null || level === "" ? null : Number(level);
 
   if (levelValue !== null && !Number.isNaN(levelValue)) {
-    rows = rows.filter(row => row.level === levelValue);
+    rows = rows.filter((row) => row.level === levelValue);
   }
 
   if (keyword) {
-    rows = rows.filter(row =>
-      [row.style, row.wo, row.po, row.mo, row.customerStyle]
-        .some(value => String(value || '').toLowerCase().includes(keyword))
+    rows = rows.filter((row) =>
+      [row.style, row.wo, row.po, row.mo, row.customerStyle].some((value) =>
+        String(value || "")
+          .toLowerCase()
+          .includes(keyword),
+      ),
     );
   }
 
-  rows.sort((a, b) =>
-    (b.level ?? -1) - (a.level ?? -1) ||
-    (b.ageDays ?? -1) - (a.ageDays ?? -1) ||
-    (b.idleDays ?? -1) - (a.idleDays ?? -1)
+  rows.sort(
+    (a, b) =>
+      (b.level ?? -1) - (a.level ?? -1) ||
+      (b.ageDays ?? -1) - (a.ageDays ?? -1) ||
+      (b.idleDays ?? -1) - (a.idleDays ?? -1),
   );
 
   return { asOf, rows };
 }
 
-
 async function getNplData(mo, current) {
   const pool = await getPool();
 
-  const result = await pool.request()
-    .input('mo', sql.VarChar(50), mo)
-    .query(`
+  const result = await pool.request().input("mo", sql.VarChar(50), mo).query(`
       SELECT goods_type_desc AS category, goods_no AS itemCode,
              goods_name AS itemName, NULL AS lotNo, unit_no AS unit,
              SUM(end_qty) AS qty, SUM(end_usd) AS amount
@@ -382,46 +379,91 @@ async function getNplData(mo, current) {
     lotNo: r.lotNo,
     unit: r.unit,
     qty: number(r.qty),
-    amount: number(r.amount)
+    amount: number(r.amount),
   }));
 
   return {
     mo,
-    scope: 'MO',
+    scope: "MO",
     style: current.style,
     orderQty: current.qty,
     lines,
-    totalAmount: Math.round(
-      lines.reduce((sum, r) => sum + r.amount, 0) * 100
-    ) / 100,
-    categoryCount: new Set(lines.map(r => r.category)).size
+    totalAmount:
+      Math.round(lines.reduce((sum, r) => sum + r.amount, 0) * 100) / 100,
+    categoryCount: new Set(lines.map((r) => r.category)).size,
   };
 }
-
 
 async function getTimelineData(wo) {
   const pool = await getPool();
 
-  const result = await pool.request()
-    .input('wo', sql.VarChar(100), wo)
-    .query(`
+  const result = await pool.request().input("wo", sql.VarChar(100), wo).query(`
       ;WITH Routing AS (
         SELECT * FROM OPENQUERY(IGARMENT, '
           SELECT WrkOrder, SeqNo, StepNo, TRIM(Process) AS Process,
-                 Description AS StepName, StepTime AS SMV
+                 Description AS StepName, StepTime AS SMV, FirstStep, LastStep, NextStep
           FROM pywrkstp
-          WHERE WrkOrder = ''1X539210C#689-1-T8''
+          WHERE WrkOrder = ''M27-M268-N0K-NK-56A#709-1-T8''
         ')
       ),
       Swipe AS (
         SELECT * FROM OPENQUERY(IGARMENT, '
           SELECT DISTINCT WrkOrder, StepNo, DATE(RegDate) AS SwipeDate
           FROM pyregsum
-          WHERE WrkOrder = ''1X539210C#689-1-T8''
+          WHERE WrkOrder = ''M27-M268-N0K-NK-56A#709-1-T8''
         ')
       ),
+      BundleData AS (
+        SELECT * FROM OPENQUERY(IGARMENT, '
+          SELECT WrkOrder, BundleNo, Qty
+          FROM pybundle
+          WHERE WrkOrder = ''M27-M268-N0K-NK-56A#709-1-T8''
+            AND BundleNo > 0
+        ')
+      ),
+      TicketData AS (
+        SELECT * FROM OPENQUERY(IGARMENT, '
+          SELECT WrkOrder, BundleNo, StepNo
+          FROM pytckreg
+          WHERE WrkOrder = ''M27-M268-N0K-NK-56A#709-1-T8'' AND BundleNo > 0
+          UNION
+          SELECT WrkOrder, BundleNo, StepNo
+          FROM pywrktck
+          WHERE WrkOrder = ''M27-M268-N0K-NK-56A#709-1-T8'' AND BundleNo > 0
+        ')
+      ),
+      ProcessEnd AS (
+        SELECT WrkOrder, Process,
+               CASE
+                 WHEN SUM(CASE WHEN LastStep = 1 THEN 1 ELSE 0 END) = 1
+                   THEN MAX(CASE WHEN LastStep = 1 THEN StepNo END)
+                 WHEN SUM(CASE WHEN LastStep = 1 THEN 1 ELSE 0 END) = 0
+                  AND SUM(CASE WHEN NextStep = 0 THEN 1 ELSE 0 END) = 1
+                   THEN MAX(CASE WHEN NextStep = 0 THEN StepNo END)
+                 ELSE NULL
+               END AS EndStep
+        FROM Routing
+        GROUP BY WrkOrder, Process
+      ),
+      BundleProcess AS (
+        SELECT t.WrkOrder, t.BundleNo, r.Process,
+               MAX(CASE WHEN t.StepNo = e.EndStep THEN 1 ELSE 0 END) AS IsCompleted
+        FROM TicketData t
+        JOIN Routing r ON t.WrkOrder = r.WrkOrder AND t.StepNo = r.StepNo
+        JOIN ProcessEnd e ON r.WrkOrder = e.WrkOrder AND r.Process = e.Process
+        GROUP BY t.WrkOrder, t.BundleNo, r.Process
+      ),
+      ProcessQty AS (
+        SELECT p.WrkOrder, p.Process,
+               SUM(b.Qty) AS inputQty,
+               SUM(CASE WHEN p.IsCompleted = 1 THEN b.Qty ELSE 0 END) AS completedQty,
+               SUM(CASE WHEN p.IsCompleted = 0 THEN b.Qty ELSE 0 END) AS remainingQty
+        FROM BundleProcess p
+        JOIN BundleData b ON p.WrkOrder = b.WrkOrder AND p.BundleNo = b.BundleNo
+        GROUP BY p.WrkOrder, p.Process
+      ),
       ProcessDate AS (
-        SELECT r.WrkOrder, r.Process, MIN(r.SeqNo) AS seq,
+        SELECT r.WrkOrder, r.Process, MIN(r.StepNo) AS seq,
                MIN(s.SwipeDate) AS firstDate, MAX(s.SwipeDate) AS lastDate
         FROM Routing r
         LEFT JOIN Swipe s ON r.WrkOrder = s.WrkOrder AND r.StepNo = s.StepNo
@@ -441,19 +483,29 @@ async function getTimelineData(wo) {
       GapRanked AS (
         SELECT *, DATEDIFF(day, previousDate, SwipeDate) AS maxIdle,
                ROW_NUMBER() OVER (PARTITION BY WrkOrder, Process
-                 ORDER BY DATEDIFF(day, previousDate, SwipeDate) DESC,
-                          SwipeDate DESC) AS rn
+                 ORDER BY DATEDIFF(day, previousDate, SwipeDate) DESC, SwipeDate DESC) AS rn
         FROM GapData WHERE previousDate IS NOT NULL
       )
       SELECT p.Process AS process, p.seq,
              CONVERT(char(10), p.firstDate, 23) AS firstDate,
              CONVERT(char(10), p.lastDate, 23) AS lastDate,
+             ISNULL(q.inputQty, 0) AS inputQty,
+             CASE WHEN e.EndStep IS NOT NULL THEN ISNULL(q.completedQty, 0) END AS completedQty,
+             CASE WHEN e.EndStep IS NOT NULL THEN ISNULL(q.remainingQty, 0) END AS remainingQty,
              g.maxIdle,
              CONVERT(char(10), g.previousDate, 23) AS idleFrom,
-             CONVERT(char(10), g.SwipeDate, 23) AS idleTo
+             CONVERT(char(10), g.SwipeDate, 23) AS idleTo,
+             STUFF((
+                  SELECT ',' + CONVERT(varchar(10), d.SwipeDate, 23)
+                  FROM Daily d
+                  WHERE d.WrkOrder = p.WrkOrder AND d.Process = p.Process
+                  ORDER BY d.SwipeDate
+                  FOR XML PATH(''), TYPE
+              ).value('.', 'varchar(max)'), 1, 1, '') AS swipeDates
       FROM ProcessDate p
-      LEFT JOIN GapRanked g ON p.WrkOrder = g.WrkOrder
-        AND p.Process = g.Process AND g.rn = 1
+      LEFT JOIN ProcessEnd e ON p.WrkOrder = e.WrkOrder AND p.Process = e.Process
+      LEFT JOIN ProcessQty q ON p.WrkOrder = q.WrkOrder AND p.Process = q.Process
+      LEFT JOIN GapRanked g ON p.WrkOrder = g.WrkOrder AND p.Process = g.Process AND g.rn = 1
       WHERE p.WrkOrder = @wo
       ORDER BY p.seq
     `);
@@ -461,15 +513,100 @@ async function getTimelineData(wo) {
   return result.recordset;
 }
 
+async function syncBottleneckHistory(current, timeline, asOf) {
+  const pool = await getPool();
+
+  for (const row of timeline) {
+    if (!row.lastDate) continue;
+
+    const idleDays = dayDiff(row.lastDate, asOf);
+    const remainingQty = nullableNumber(row.remainingQty);
+
+    await pool
+      .request()
+      .input("mo", sql.VarChar(50), current.mo)
+      .input("wo", sql.VarChar(100), current.wo)
+      .input("process", sql.NVarChar(100), row.process)
+      .input("stepNo", sql.Int, row.lastStepNo ?? null)
+      .input("lastSwipeDate", sql.Date, row.lastDate)
+      .input("idleDays", sql.Int, idleDays)
+      .input("remainingQty", sql.Decimal(18, 3), remainingQty)
+      .input("minDays", sql.Int, WIP_BLOCK_MIN_DAYS).query(`
+        SET XACT_ABORT ON;
+        BEGIN TRANSACTION;
+
+        -- Update số ngày của đợt nghẽn hiện tại
+        IF @remainingQty > 0 AND @idleDays > @minDays
+        BEGIN
+          UPDATE dbo.bi_wip_bottleneck_history WITH (UPDLOCK, HOLDLOCK)
+          SET idle_days = @idleDays
+          WHERE wrk_order = @wo AND process = @process
+            AND last_swipe_date = @lastSwipeDate
+            AND resolved_date IS NULL
+            AND idle_days < @idleDays;
+
+          -- Chưa có đợt nghẽn này thì tạo mới
+          IF NOT EXISTS (
+            SELECT 1
+            FROM dbo.bi_wip_bottleneck_history WITH (UPDLOCK, HOLDLOCK)
+            WHERE wrk_order = @wo AND process = @process
+              AND last_swipe_date = @lastSwipeDate
+          )
+          BEGIN
+            INSERT INTO dbo.bi_wip_bottleneck_history
+              (mo_no, wrk_order, process, step_no, idle_days,
+               last_swipe_date, remark, created_by)
+            VALUES
+              (@mo, @wo, @process, @stepNo, @idleDays,
+               @lastSwipeDate, N'', N'SYSTEM');
+          END
+        END
+
+        COMMIT TRANSACTION;
+      `);
+  }
+}
+
+async function resolveBottleneckHistory(wo, process, swipeDates) {
+  const pool = await getPool();
+
+  const result = await pool
+    .request()
+    .input("wo", sql.VarChar(100), wo)
+    .input("process", sql.NVarChar(100), process).query(`
+      SELECT id, CONVERT(char(10), last_swipe_date, 23) AS lastSwipeDate
+      FROM dbo.bi_wip_bottleneck_history
+      WHERE wrk_order = @wo AND process = @process
+        AND resolved_date IS NULL
+    `);
+
+  const dates = [...new Set(swipeDates)].sort();
+
+  for (const log of result.recordset) {
+    const resolvedDate = dates.find((date) => date > log.lastSwipeDate);
+
+    if (!resolvedDate) continue;
+
+    await pool
+      .request()
+      .input("id", sql.BigInt, log.id)
+      .input("resolvedDate", sql.Date, resolvedDate).query(`
+        UPDATE dbo.bi_wip_bottleneck_history
+        SET resolved_date = @resolvedDate,
+            idle_days = DATEDIFF(day, last_swipe_date, @resolvedDate)
+        WHERE id = @id AND resolved_date IS NULL
+      `);
+  }
+}
+
 async function getBottleneckHistory(wo) {
   const pool = await getPool();
 
-  const result = await pool.request()
-    .input('wo', sql.VarChar(100), wo)
-    .query(`
+  const result = await pool.request().input("wo", sql.VarChar(100), wo).query(`
       SELECT id, process, step_no AS stepNo, idle_days AS idleDays,
              remark, created_by AS createdBy, created_at AS createdAt,
-             CONVERT(char(10), last_swipe_date, 23) AS lastSwipeDate
+             CONVERT(char(10), last_swipe_date, 23) AS lastSwipeDate,
+             CONVERT(char(10), resolved_date, 23) AS resolvedDate
       FROM dbo.bi_wip_bottleneck_history
       WHERE wrk_order = @wo
       ORDER BY created_at DESC, id DESC
@@ -478,71 +615,94 @@ async function getBottleneckHistory(wo) {
   return result.recordset;
 }
 
-
 export async function getStyleDetail(style, wo = null) {
   const asOf = await getAsOf();
   const rows = (await getOverviewData(asOf)).map(toLot);
 
-  const matches = rows.filter(r =>
-    r.style === style && (!wo || r.wo === wo)
-  );
+  const matches = rows.filter((r) => r.style === style && (!wo || r.wo === wo));
 
   if (!matches.length) {
     const error = new Error(`Style ${style} is not currently in WIP`);
     error.status = 404;
-    error.code = 'NOT_FOUND';
+    error.code = "NOT_FOUND";
     throw error;
   }
 
   if (matches.length > 1) {
-    const error = new Error('Please specify WO');
+    const error = new Error("Please specify WO");
     error.status = 400;
-    error.code = 'WO_REQUIRED';
+    error.code = "WO_REQUIRED";
     throw error;
   }
 
   const current = matches[0];
 
-  const [timeline, npl, history] = await Promise.all([
+  const [timeline, npl] = await Promise.all([
     getTimelineData(current.wo),
     getNplData(current.mo, current),
-    getBottleneckHistory(current.wo)
   ]);
+
+  for (const row of timeline) {
+    await resolveBottleneckHistory(
+      current.wo,
+      row.process,
+      (row.swipeDates || "").split(",").filter(Boolean),
+    );
+  }
+
+  await syncBottleneckHistory(current, timeline, asOf);
+
+  const history = await getBottleneckHistory(current.wo);
 
   return {
     asOf,
     lot: current,
     sittingIn: current.deptName,
-    flow: buildFlow(current, timeline, history),
-    npl
+    flow: buildFlow(current, timeline, history, asOf),
+    npl,
   };
 }
 
+function buildFlow(current, timeline, history = [], asOf) {
+  const nodes = [
+    {
+      key: "issue",
+      kind: "issue",
+      label: "Material issue",
+      date: current.issueDate,
+      gapDays: null,
+      blockedDays: null,
+      reason: null,
+      note: null,
+      stepName: null,
+      lastSwipeDate: null,
+    },
+  ];
 
-function buildFlow(current, timeline, history = []) {
-  const nodes = [{
-    key: 'issue',
-    kind: 'issue',
-    label: 'Material issue',
-    date: current.issueDate,
-    gapDays: null,
-    blockedDays: null,
-    reason: null,
-    note: null,
-    stepName: null,
-    lastSwipeDate: null
-  }];
-
-  timeline.forEach(row => {
+  timeline.forEach((row) => {
     const isCurrent = row.process === current.deptId;
-    const isCut = ['CUT', 'CUT#CUT'].includes(row.process);
+    const isCut = ["CUT", "CUT#CUT"].includes(row.process);
 
-    const logs = history.filter(h => h.process === row.process);
-    const latestLog = logs[0] || null;
+    const logs = history.filter((h) => h.process === row.process);
+
+    const activeLog =
+      logs.find(
+        (h) =>
+          h.resolvedDate == null &&
+          h.lastSwipeDate === row.lastDate &&
+          row.remainingQty > 0,
+      ) || null;
+
+    const maxLog =
+      [...logs]
+        .filter((h) => h.resolvedDate != null)
+        .sort((a, b) => Number(b.idleDays) - Number(a.idleDays))[0] || null;
+
+    const displayLog = activeLog || maxLog;
 
     nodes.push({
       key: row.process,
-      kind: isCurrent ? 'now' : row.firstDate ? 'started' : 'todo',
+      kind: isCurrent ? "now" : row.firstDate ? "started" : "todo",
       label: row.process,
 
       date: isCut ? current.issueDate : row.firstDate,
@@ -550,41 +710,42 @@ function buildFlow(current, timeline, history = []) {
       lastSwipeDate: row.lastDate,
       gapDays: null,
 
-      maxIdle: nullableNumber(row.maxIdle),
-      idleFrom: row.idleFrom,
-      idleTo: row.idleTo,
+      inputQty: nullableNumber(row.inputQty),
+      completedQty: nullableNumber(row.completedQty),
+      remainingQty: nullableNumber(row.remainingQty),
 
-      blockedDays: null,
-      reason: latestLog?.remark ?? null,
-      remarkIdleDays: nullableNumber(latestLog?.idleDays),
-      remarkDate: latestLog?.createdAt ?? null,
-      remarkBy: latestLog?.createdBy ?? null,
+      idleDays: dayDiff(row.lastDate, asOf),
 
-      note: isCurrent ? current.remark : null,
-      stepName: isCurrent ? current.stepName : null,
+      maxIdle: nullableNumber(maxLog?.idleDays),
+      idleFrom: displayLog?.lastSwipeDate ?? null,
+      idleTo: displayLog?.resolvedDate ?? null,
 
-      history: logs
+      blockedDays: nullableNumber(activeLog?.idleDays),
+      reason: displayLog?.remark ?? null,
+      remarkIdleDays: nullableNumber(displayLog?.idleDays),
+      remarkDate: displayLog?.createdAt ?? null,
+      remarkBy: displayLog?.createdBy ?? null,
+
+      history: logs,
     });
   });
 
   for (let i = 1; i < nodes.length; i++) {
     nodes[i].gapDays = dayDiff(
       nodes[i - 1].firstSwipeDate ?? nodes[i - 1].date,
-      nodes[i].firstSwipeDate ?? nodes[i].date
+      nodes[i].firstSwipeDate ?? nodes[i].date,
     );
   }
 
   return nodes;
 }
 
-
-
 export async function updateRemark({ wo, process, remark, user }) {
   const pool = await getPool();
-  const trimmed = String(remark ?? '').trim();
+  const trimmed = String(remark ?? "").trim();
 
   if (!wo || !process || !user || trimmed.length > WIP_REMARK_MAX) {
-    const error = new Error('Invalid remark information');
+    const error = new Error("Invalid remark information");
     error.status = 400;
     throw error;
   }
@@ -592,41 +753,35 @@ export async function updateRemark({ wo, process, remark, user }) {
   const asOf = await getAsOf();
   const rows = await getOverviewData(asOf);
 
-  const current = rows.find(r =>
-    r.wo === wo && r.process === process
-  );
+  const current = rows.find((r) => r.wo === wo && r.process === process);
 
-  if (!current || current.process === 'UNCLASSIFIED') {
-    const error = new Error('WO or Process not found in current WIP');
+  if (!current || current.process === "UNCLASSIFIED") {
+    const error = new Error("WO or Process not found in current WIP");
     error.status = 404;
     throw error;
   }
 
-  const result = await pool.request()
-    .input('mo', sql.VarChar(50), current.mo)
-    .input('wo', sql.VarChar(100), current.wo)
-    .input('process', sql.NVarChar(100), current.process)
-    .input('stepNo', sql.Int, current.stepNo ?? null)
-    .input('idleDays', sql.Int, current.idleDays ?? null)
-    .input('lastSwipeDate', sql.Date, current.lastSwipeDate ?? null)
-    .input('remark', sql.NVarChar(1000), trimmed)
-    .input('user', sql.NVarChar(100), user)
-    .query(`
-      INSERT INTO dbo.bi_wip_bottleneck_history
-        (mo_no, wrk_order, process, step_no, idle_days,
-         last_swipe_date, remark, created_by)
-      OUTPUT INSERTED.id, INSERTED.remark,
-             INSERTED.created_by AS remarkBy,
-             INSERTED.created_at AS remarkDate
-      VALUES (@mo, @wo, @process, @stepNo, @idleDays,
-              @lastSwipeDate, @remark, @user)
-    `);
+  const result = await pool
+    .request()
+    .input("wo", sql.VarChar(100), current.wo)
+    .input("process", sql.NVarChar(100), current.process)
+    .input("lastSwipeDate", sql.Date, current.lastSwipeDate)
+    .input("remark", sql.NVarChar(1000), trimmed)
+    .input("user", sql.NVarChar(100), user).query(`
+    UPDATE dbo.bi_wip_bottleneck_history
+    SET remark = @remark
+    OUTPUT INSERTED.id, INSERTED.remark,
+           @user AS remarkBy,
+           SYSDATETIME() AS remarkDate
+    WHERE wrk_order = @wo AND process = @process
+      AND last_swipe_date = @lastSwipeDate
+      AND resolved_date IS NULL
+      AND idle_days > 2
+  `);
 
-  return {
-    stockId: Number(current.stockId),
-    wo: current.wo,
-    process: current.process,
-    ...result.recordset[0]
-  };
+  if (!result.recordset.length) {
+    const error = new Error("No active bottleneck found");
+    error.status = 409;
+    throw error;
+  }
 }
-

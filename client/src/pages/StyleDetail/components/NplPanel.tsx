@@ -136,10 +136,10 @@ const NplPanel = ({ sheet }: { sheet: NplSheet }) => {
               </button>
             </div>
           ) : null}
-          <span className="sd-npl-total">
+          {/* <span className="sd-npl-total">
             <span>{T.sdNplTotal}</span>
             <b>{valueText(sheet.totalAmount)}</b>
-          </span>
+          </span> */}
         </div>
       </div>
     </section>

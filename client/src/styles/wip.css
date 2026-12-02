@@ -997,7 +997,7 @@ table.dept tbody tr { animation: row-in 260ms var(--ease) both; }
 /* ---- flow rail (single accent, no boxes, no shadows) ---- */
 .sd-flow { padding: 14px 18px 10px; }
 
-.fr-wrap { overflow-x: auto; overflow-y: hidden; padding: 2px 2px 4px; }
+.fr-wrap { overflow-x: auto; overflow-y: hidden; }
 .fr-track { display: flex; align-items: flex-start; min-width: 900px; }
 
 /* bottleneck history: takes the place of the line under the date */
@@ -1226,6 +1226,11 @@ table.dept tbody tr { animation: row-in 260ms var(--ease) both; }
   letter-spacing: 0;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
+}
+.fr .fr-date {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
 }
 .fr.is-done .fr-date,
 .fr.is-issue .fr-date { color: #8b97a8; }
@@ -1527,3 +1532,412 @@ a.cell-style:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px
 .remark-input.is-saving { opacity: 0.55; }
 
 .table-empty .scope-reset { margin-top: 8px; justify-self: center; }
+
+
+/* ==================================================
+   PRODUCTION TIMELINE - PARALLEL PROCESS
+   ================================================== */
+
+.sd-flow {
+  padding: 18px 20px 0;
+}
+
+.fr-wrap {
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* padding: 0 0 10px; */
+  scrollbar-width: thin;
+  scrollbar-color: #c5d0dc transparent;
+}
+
+.fr-track {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  /* padding-top: 28px; */
+}
+
+/* Process layout */
+
+.fr {
+  --node-color: #94a3b8;
+  --node-bg: #f8fafc;
+  --node-line: #d5dce5;
+
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0 8px 8px;
+  gap: 0;
+}
+
+/* Quantity above the node */
+
+.fr-top {
+  height: 40px;
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.fr-remaining {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border: 1px solid #d9def5;
+  border-radius: 999px;
+  background: #f0f2ff;
+  color: #5145a5;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fr-remaining svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+/* Parallel bracket */
+
+.fr-parallel {
+  position: absolute;
+  top: 20px;
+  height: 9px;
+  border: 1px solid #c8ccef;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  pointer-events: none;
+}
+
+.fr-parallel-label {
+  position: absolute;
+  left: 50%;
+  top: -24px;
+  transform: translateX(-50%);
+  padding: 3px 9px;
+  border: 1px solid #d9def5;
+  border-radius: 999px;
+  background: #f0f2ff;
+  color: #5145a5;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+
+/* Process state colors */
+
+.fr.is-issue,
+.fr.is-done {
+  --node-color: #059669;
+  --node-bg: #ecfdf5;
+  --node-line: #6ac9ae;
+}
+
+.fr.is-started,
+.fr.is-now {
+  --node-color: #2563eb;
+  --node-bg: #2563eb;
+  --node-line: #b2c4ed;
+}
+
+.fr.is-todo {
+  --node-color: #a0aaba;
+  --node-bg: #fff;
+  --node-line: #d5dce5;
+}
+
+.fr.is-blocked {
+  --node-color: #e11d48;
+  --node-bg: #e11d48;
+  --node-line: #eeb0bf;
+}
+
+/* Timeline rail */
+
+.fr::before,
+.fr::after {
+  top: 60px;
+  height: 2px;
+  border-radius: 0;
+  background: var(--node-line);
+}
+
+.fr::before {
+  left: 0;
+  right: calc(50% + 21px);
+}
+
+.fr::after {
+  left: calc(50% + 21px);
+  right: 0;
+}
+
+.fr.is-issue::before,
+.fr.is-issue::after,
+.fr.is-done::before,
+.fr.is-done::after {
+  background: var(--node-line);
+}
+
+.fr.is-started::after,
+.fr.is-now::after,
+.fr.is-todo::before,
+.fr.is-todo::after {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--node-line) 0 5px,
+    transparent 5px 9px
+  );
+}
+
+.fr.is-first::before,
+.fr.is-last::after {
+  display: none;
+}
+
+/* Process circles */
+
+.fr .fr-dot {
+  position: relative;
+  z-index: 2;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.fr.is-issue .fr-dot,
+.fr.is-done .fr-dot,
+.fr.is-started .fr-dot,
+.fr.is-now .fr-dot,
+.fr.is-todo .fr-dot,
+.fr.is-flagged .fr-dot,
+.fr.is-now.is-flagged .fr-dot,
+.fr.is-blocked .fr-dot {
+  background: var(--node-bg);
+  border: 2px solid var(--node-color);
+  box-shadow: none;
+}
+
+.fr.is-started .fr-dot,
+.fr.is-now .fr-dot,
+.fr.is-blocked .fr-dot {
+  box-shadow: 0 0 0 5px
+    color-mix(in srgb, var(--node-color) 12%, transparent);
+}
+
+.fr .fr-no,
+.fr.is-issue .fr-no,
+.fr.is-done .fr-no,
+.fr.is-flagged .fr-no {
+  color: var(--node-color);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fr.is-started .fr-no,
+.fr.is-now .fr-no,
+.fr.is-now.is-flagged .fr-no,
+.fr.is-blocked .fr-no {
+  color: #fff;
+}
+
+.fr.is-todo .fr-dot {
+  border-style: dashed;
+}
+
+.fr.is-now .fr-dot::before,
+.fr.is-now .fr-dot::after {
+  border-color: var(--node-color);
+}
+
+/* Historical blockage indicator */
+
+.fr.is-flagged:not(.is-blocked):not(.is-now) .fr-dot {
+  outline: 2px solid #f3ce78;
+  outline-offset: 3px;
+}
+
+.fr-history-dot {
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e9a11b;
+  border: 2px solid #fff;
+}
+
+.fr .fr-badge,
+.fr.is-flagged .fr-badge {
+  width: 18px;
+  height: 18px;
+  right: -4px;
+  bottom: -4px;
+  background: #10b981;
+  border: 2px solid #fff;
+}
+
+.fr-badge svg {
+  width: 10px;
+  height: 10px;
+}
+
+/* Gap days */
+
+.fr-gap {
+  top: 61px;
+  right: 0;
+  z-index: 4;
+  transform: translate(50%, -50%);
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #64748b;
+  background: #fff;
+  border: 1px solid #e1e6ed;
+  border-radius: 999px;
+}
+
+/* Process name and dates */
+
+.fr .fr-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  margin-top: 13px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .025em;
+  line-height: 1.35;
+  color: var(--node-color);
+  overflow-wrap: anywhere;
+}
+
+.fr.is-issue .fr-name,
+.fr.is-done .fr-name {
+  color: #334155;
+}
+
+.fr .fr-date {
+  margin-top: 3px;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.fr.is-todo .fr-date {
+  color: #a0aaba;
+}
+
+.fr-last-swipe {
+  margin-top: 3px;
+  color: #8490a0;
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+/* Idle and remark card */
+
+.fr .fr-block {
+  --note-color: #a16207;
+  --note-bg: #fffbeb;
+  --note-border: #f0dba2;
+  --note-edge: #d97706;
+
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  width: 100%;
+  max-width: 220px;
+  margin-top: 15px;
+  padding: 9px 10px;
+  text-align: left;
+  background: var(--note-bg);
+  border: 1px solid var(--note-border);
+  border-left: 3px solid var(--note-edge);
+  border-radius: 6px;
+}
+
+.fr .fr-block.is-current-block {
+  --note-color: #be123c;
+  --note-bg: #fff1f2;
+  --note-border: #fecdd3;
+  --note-edge: #e11d48;
+}
+
+/* Small pointer toward the process */
+
+.fr-block::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  background: var(--note-bg);
+  border-top: 1px solid var(--note-border);
+  border-left: 1px solid var(--note-border);
+  transform: rotate(45deg);
+}
+
+/* Idle title */
+
+.fr .fr-block-days,
+.fr.is-flagged .fr-block-days {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--note-color);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .025em;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.fr-block-days svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.fr-block-meta {
+  color: var(--note-color);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+/* Show the full remark, without truncation */
+
+.fr .fr-block-why {
+  display: block;
+  width: 100%;
+  max-width: none;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--note-color);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+}

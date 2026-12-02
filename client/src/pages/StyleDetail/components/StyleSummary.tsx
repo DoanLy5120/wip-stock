@@ -10,6 +10,16 @@ interface StyleSummaryProps {
   tone: Record<string, string>;
 }
 
+const valueText = (value: number | null): string =>
+  value == null
+    ? "—"
+    : value.toLocaleString("en-US", {
+        style: "currency",
+        currency: "USD",
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+
 const StyleSummary = ({ lot, sittingIn, tone }: StyleSummaryProps) => (
   <section className="sd-card sd-summary">
     <div className="sd-ident">
@@ -34,7 +44,7 @@ const StyleSummary = ({ lot, sittingIn, tone }: StyleSummaryProps) => (
         </span>
         <span className="sd-fact">
           <span>MO WIP Value</span>
-          <b>{money(lot.moWipValue)}</b>
+          <b>{valueText(lot.moWipValue)}</b>
         </span>
       </div>
     </div>

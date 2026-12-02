@@ -125,6 +125,7 @@ export interface WipRemarkHistory {
   remark: string;
   createdBy: string;
   createdAt: string;
+  resolvedDate?: string | null;
 }
 
 
@@ -139,6 +140,11 @@ export interface WipFlowNode {
   firstSwipeDate?: string | null;
   lastSwipeDate: string | null;
   gapDays: number | null;
+
+  inputQty?: number | null;
+  completedQty?: number | null;
+  remainingQty?: number | null;
+  idleDays?: number | null;
 
   maxIdle?: number | null;
   idleFrom?: string | null;
