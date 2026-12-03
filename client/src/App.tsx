@@ -1,11 +1,14 @@
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
+import { getLanguage, subscribeLanguage } from '@/constants/wipLabels';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
 
 import StyleDetailPage from '@/pages/StyleDetail/StyleDetailPage';
 import WipDashboard from '@/pages/WipDashboard/WipDashboard';
 
-const App = () => (
+const App = () => {
+  useSyncExternalStore(subscribeLanguage, getLanguage);
+  return (
   <>
     <Routes>
       <Route path="/" element={<WipDashboard />} />
@@ -14,6 +17,7 @@ const App = () => (
     </Routes>
     <Toaster position="bottom-right" richColors />
   </>
-);
+  );
+};
 
 export default App;

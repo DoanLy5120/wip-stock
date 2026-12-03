@@ -3,6 +3,7 @@ import React from "react";
 import type { WipFlowNode } from "@/types/api";
 import { WIP_BLOCK_MIN_DAYS } from "@/types/api";
 import { ymd } from "@/constants/wip";
+import { T } from '@/constants/wipLabels';
 
 const CheckIcon = () => (
   <svg
@@ -68,11 +69,6 @@ const formatQty = (qty: number) =>
     maximumFractionDigits: 3,
   });
 
-const isActiveProcess = (node: WipFlowNode) =>
-  (node.kind === "now" || node.kind === "started") &&
-  node.remainingQty != null &&
-  node.remainingQty > 0;
-
 interface FlowStepProps {
   node: WipFlowNode;
   index: number;
@@ -82,12 +78,17 @@ interface FlowStepProps {
 const FlowStep = ({ node, index, next }: FlowStepProps) => {
   const gapDays = next?.gapDays ?? null;
   const maxIdle = node.maxIdle ?? null;
-  const idleDays = node.idleDays ?? null;
   const remainingQty = node.remainingQty ?? null;
 
-  const isDone = node.kind === "done";
   const isIssue = node.kind === "issue";
-  const isCurrent = node.kind === "now";
+  const isDone = node.kind === "done" || (
+    !isIssue &&
+    (node.inputQty ?? 0) > 0 &&
+    node.completedQty != null &&
+    node.completedQty >= (node.inputQty ?? 0) &&
+    remainingQty === 0
+  );
+  const visualKind = isIssue ? "issue" : isDone ? "done" : node.kind;
 
   const hasRemaining =
     !isDone &&
@@ -109,11 +110,10 @@ const FlowStep = ({ node, index, next }: FlowStepProps) => {
 
   const className = [
     "fr",
-    `is-${node.kind}`,
+    `is-${visualKind}`,
     index === 0 ? "is-first" : "",
     !next ? "is-last" : "",
-    isBlocked ? "is-blocked" : "",
-    hasWarning ? "is-flagged" : "",
+    hasRemaining ? "has-remaining" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -125,7 +125,7 @@ const FlowStep = ({ node, index, next }: FlowStepProps) => {
         {hasRemaining && remainingQty !== null ? (
           <span className="fr-remaining">
             <BoxIcon />
-            {formatQty(remainingQty)} pcs left
+            {T.remaining(formatQty(remainingQty))}
           </span>
         ) : null}
       </div>
@@ -145,10 +145,9 @@ const FlowStep = ({ node, index, next }: FlowStepProps) => {
           </span>
         ) : null}
 
-        {hasWarning && !isBlocked ? <span className="fr-history-dot" /> : null}
       </span>
 
-      <span className="fr-name">{node.label}</span>
+      <span className="fr-name">{isIssue ? T.materialIssue : node.label}</span>
 
       <span className="fr-date">
         {isIssue
@@ -166,15 +165,15 @@ const FlowStep = ({ node, index, next }: FlowStepProps) => {
 
             <span>
               {isBlocked
-                ? `${node.blockedDays}D BLOCKED`
+                ? T.blockedDays(node.blockedDays!)
                 : hasHistory
-                  ? `MAX IDLE: ${maxIdle}D`
-                  : "REMARK"}
+                  ? T.maxIdle(maxIdle!)
+                  : T.cols.remark}
             </span>
           </div>
 
           {isBlocked && hasHistory ? (
-            <span className="fr-block-meta">Max idle: {maxIdle}d</span>
+            <span className="fr-block-meta">{T.maxIdle(maxIdle!)}</span>
           ) : null}
 
           {hasRemark ? <span className="fr-block-why">{remark}</span> : null}
@@ -185,15 +184,6 @@ const FlowStep = ({ node, index, next }: FlowStepProps) => {
 };
 
 const RouteFlow = ({ nodes }: { nodes: WipFlowNode[] }) => {
-  const activeIndexes = nodes
-    .map((node, index) => (isActiveProcess(node) ? index : -1))
-    .filter((index) => index >= 0);
-
-  const hasParallel = activeIndexes.length > 1;
-
-  const firstActive = activeIndexes[0];
-  const lastActive = activeIndexes[activeIndexes.length - 1];
-
   return (
     <section className="sd-card sd-flow">
       <div className="fr-wrap">
@@ -203,19 +193,6 @@ const RouteFlow = ({ nodes }: { nodes: WipFlowNode[] }) => {
             minWidth: Math.max(900, nodes.length * 170),
           }}
         >
-          {/* Parallel process bracket */}
-          {hasParallel ? (
-            <div
-              className="fr-parallel"
-              style={{
-                left: `${((firstActive + 0.5) / nodes.length) * 100}%`,
-                width: `${((lastActive - firstActive) / nodes.length) * 100}%`,
-              }}
-            >
-              {/* <span className="fr-parallel-label">Ⅱ PARALLEL</span> */}
-            </div>
-          ) : null}
-
           {nodes.map((node, index) => (
             <FlowStep
               key={node.key}

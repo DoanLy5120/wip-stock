@@ -2,7 +2,9 @@ import React from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { levelVars } from "@/constants/wip";
+import { processTheme } from '@/constants/processColors';
 import { T } from "@/constants/wipLabels";
+import AppHeader from '@/components/AppHeader';
 import { apiErrorMessage } from "@/utils/apiError";
 
 import DetailSkeleton from "./components/DetailSkeleton";
@@ -27,9 +29,7 @@ const StyleDetailPage = () => {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <h1 className="brand-title">{T.titleMain}</h1>
-      </header>
+      <AppHeader />
 
       <main className="main">
         {detailQuery.isLoading ? <DetailSkeleton /> : null}
@@ -105,7 +105,7 @@ const StyleDetailPage = () => {
                 {T.sdBack}
               </button>
               <span className="sd-crumb">
-                <i className="sd-crumb-dot" style={levelVars(data.lot.level)} />
+                <i className="sd-crumb-dot" style={{ background: processTheme(data.lot.deptId).start }} />
                 {data.sittingIn}
               </span>
             </div>

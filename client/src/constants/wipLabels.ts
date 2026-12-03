@@ -4,7 +4,7 @@ import { WIP_BLOCK_MIN_DAYS, WIP_REMARK_MAX } from '@/types/api';
  * English copy of the source console (source v15 is English-only).
  * Keep the wording identical to `source_package/creative/i18n.jsx` (en).
  */
-export const T = {
+const en = {
   titleMain: 'WIP Stock Analysis',
   brandSub: 'Germton Group · WIP intelligence',
   snapshot: 'Snapshot',
@@ -16,7 +16,7 @@ export const T = {
     { label: '29+ days', legend: 'Red · 29 days or more in WIP' },
   ],
 
-  styleUnit: (n: number) => (n === 1 ? 'style' : 'styles'),
+  styleUnit: (n: number): string => (n === 1 ? 'style' : 'styles'),
   pcs: 'pcs',
   allAges: 'All ages',
   stagesCount: (n: number, total: number) => `${n} of ${total} stages`,
@@ -80,8 +80,8 @@ export const T = {
   sdArrowTip: (days: number) => `${days} ${days === 1 ? 'day' : 'days'} between these two steps`,
   sdAge: 'Age',
   sdValue: 'Value',
-  sdStage: 'Sitting in',
-  sdDaysWord: (n: number) => (n === 1 ? 'day since issue' : 'days since issue'),
+  sdStage: 'Current Process',
+  sdDaysWord: (n: number): string => (n === 1 ? 'day since issue' : 'days since issue'),
   sdIdle: (n: number) => (n === 0 ? 'swiped today' : `${n} ${n === 1 ? 'day idle' : 'days idle'}`),
   sdSince: (date: string) => `since ${date}`,
   sdNpl: 'Material detail (NPL)',
@@ -97,4 +97,81 @@ export const T = {
   },
   blockedDays: (days: number) => `${days}d blocked`,
   blockMinDays: WIP_BLOCK_MIN_DAYS,
-} as const;
+  woQty: 'WO quantity',
+  moValue: 'MO WIP value',
+  materialIssue: 'Material issue',
+  remaining: (n: string) => `${n} pcs left`,
+  maxIdle: (n: number) => `Max idle: ${n}d`,
+  remarkSaved: 'Remark saved',
+  missingProcess: 'WO or Process is not available',
+  language: 'Language',
+  qtyShare: 'Share of total quantity across the four age groups',
+};
+
+const vi: typeof en = {
+  ...en,
+  qtyShare: 'Tỷ lệ số lượng trên tổng số lượng của bốn nhóm tuổi tồn',
+  titleMain: 'Phân tích tồn kho WIP', brandSub: 'Germton Group · Quản lý WIP', snapshot: 'Ngày dữ liệu',
+  levels: [{ label: '≤ 14 ngày', legend: '0–14 ngày tồn WIP' }, { label: '15–21 ngày', legend: '15–21 ngày tồn WIP' }, { label: '22–28 ngày', legend: '22–28 ngày tồn WIP' }, { label: '29+ ngày', legend: 'Từ 29 ngày tồn WIP' }],
+  styleUnit: () => 'mã hàng', pcs: 'cái', allAges: 'Tất cả tuổi tồn',
+  stagesCount: (n, total) => `${n} / ${total} công đoạn`, clearScope: 'Bỏ bộ lọc',
+  auditBanner: n => `Đang hiển thị ${n} mã hàng đã nhập kho bán thành phẩm, bị trùng trong WIP và cần loại trừ.`,
+  searchPlaceholder: 'Tìm mã hàng, PO hoặc WO…', searchAria: 'Tìm theo mã hàng, PO hoặc WO', searchClear: 'Xóa tìm kiếm',
+  emptyTitle: 'Không có mã hàng phù hợp.', emptySearch: q => `Không tìm thấy “${q}”. Hãy thử mã hàng, PO hoặc WO khác.`,
+  emptyBody: scope => `Chọn nhóm tuổi tồn khác hoặc bỏ bộ lọc để xem mã hàng trong ${scope}.`,
+  loadError: 'Không tải được dữ liệu WIP.', retry: 'Thử lại',
+  cols: { style: 'Mã hàng', po: 'PO', buyer: 'Khách hàng', type: 'Loại sản phẩm', qty: 'Số lượng', start: 'Ngày bắt đầu', latest: 'Quẹt gần nhất', step: 'Bước nghẽn', idle: 'Ngày chưa quẹt', remark: 'Ghi chú', smv: 'SMV (phút)', alert: 'Tuổi tồn' },
+  idleHeadTip: 'Số ngày từ lần quẹt gần nhất đến ngày dữ liệu.', latestHeadTip: 'Ngày quẹt thẻ gần nhất tại công đoạn.', swipeTitle: 'Lần quẹt gần nhất tại công đoạn',
+  dupTag: 'TRÙNG', ageHeadTip: 'Tuổi tồn = ngày dữ liệu − ngày phát liệu', ageCell: n => `${n} NGÀY`, ageTitle: (n, issue, asOf) => `Tuổi tồn = ${asOf} − ${issue} = ${n} ngày`,
+  prevPage: 'Trang trước', nextPage: 'Trang sau', pageOfText: n => `/ ${n}`, total: 'Tổng:', rowsPerStage: 'Dòng / công đoạn', rowsAll: 'Tất cả', sdOpenTip: 'Xem chi tiết công đoạn của mã hàng',
+  remarkPlaceholder: 'Thêm ghi chú', remarkSaving: 'Đang lưu…', remarkError: 'Chưa lưu được ghi chú',
+  sdBack: 'Tất cả công đoạn', sdBackTip: 'Quay lại danh sách công đoạn', sdIssue: 'Phát vải', sdIssueMeta: 'Đã phát nguyên liệu', sdTodo: 'Chưa bắt đầu',
+  sdInStage: (n, now) => now ? `Đã ${n} ngày` : `${n} ngày tại công đoạn`, sdArrowTip: n => `${n} ngày giữa hai công đoạn`,
+  sdAge: 'Tuổi tồn', sdValue: 'Giá trị', sdStage: 'Công đoạn hiện tại', sdDaysWord: () => 'ngày từ khi phát liệu', sdIdle: n => n === 0 ? 'Đã quẹt hôm nay' : `${n} ngày chưa quẹt`, sdSince: d => `từ ${d}`,
+  sdNpl: 'Chi tiết nguyên phụ liệu', sdNplTotal: 'Giá trị nguyên phụ liệu',
+  nplCols: { category: 'Nhóm', code: 'Mã', item: 'Tên nguyên liệu', lotNo: 'Số lô', unit: 'Đơn vị', qty: 'Số lượng', value: 'Giá trị' },
+  blockedDays: n => `Nghẽn ${n} ngày`, woQty: 'Số lượng WO', moValue: 'Giá trị WIP của MO', materialIssue: 'Phát nguyên liệu', remaining: n => `Còn ${n} cái`, maxIdle: n => `Chưa quẹt lâu nhất: ${n} ngày`, remarkSaved: 'Đã lưu ghi chú', missingProcess: 'Không có WO hoặc công đoạn', language: 'Ngôn ngữ',
+};
+
+const zh: typeof en = {
+  ...en,
+  qtyShare: '占四个库龄组总数量的比例',
+  titleMain: '在制品库存分析', brandSub: 'Germton Group · 在制品管理', snapshot: '数据日期',
+  levels: [{ label: '≤ 14 天', legend: '在制品库龄 0–14 天' }, { label: '15–21 天', legend: '在制品库龄 15–21 天' }, { label: '22–28 天', legend: '在制品库龄 22–28 天' }, { label: '29+ 天', legend: '在制品库龄 29 天及以上' }],
+  styleUnit: () => '款', pcs: '件', allAges: '全部库龄', stagesCount: (n, total) => `${n} / ${total} 道工序`, clearScope: '清除筛选',
+  auditBanner: n => `显示 ${n} 款已入半成品仓的款式，与在制品重复，应予排除。`,
+  searchPlaceholder: '搜索款号、PO 或 WO…', searchAria: '按款号、PO 或 WO 搜索', searchClear: '清除搜索',
+  emptyTitle: '没有符合条件的款式。', emptySearch: q => `未找到“${q}”，请尝试其他款号、PO 或 WO。`, emptyBody: scope => `请选择其他库龄或清除筛选以查看${scope}中的款式。`,
+  loadError: '无法加载在制品数据。', retry: '重试',
+  cols: { style: '款号', po: 'PO', buyer: '客户', type: '产品类型', qty: '数量', start: '开始日期', latest: '最近刷卡日期', step: '瓶颈工步', idle: '未刷卡天数', remark: '备注', smv: 'SMV（分钟）', alert: '库龄' },
+  idleHeadTip: '数据日期与该工序最近刷卡日期之差。', latestHeadTip: '该工序最近一次刷卡的日期。', swipeTitle: '该工序最近一次刷卡', dupTag: '重复', ageHeadTip: '库龄 = 数据日期 − 发料日期',
+  ageCell: n => `${n} 天`, ageTitle: (n, issue, asOf) => `库龄 = ${asOf} − ${issue} = ${n} 天`, prevPage: '上一页', nextPage: '下一页', pageOfText: n => `/ ${n}`, total: '合计：', rowsPerStage: '每工序行数', rowsAll: '全部', sdOpenTip: '查看此款式的工序详情',
+  remarkPlaceholder: '添加备注', remarkSaving: '保存中…', remarkError: '备注未保存',
+  sdBack: '全部工序', sdBackTip: '返回工序列表', sdIssue: '面料发放', sdIssueMeta: '已发料', sdTodo: '未开始', sdInStage: (n, now) => now ? `已进行 ${n} 天` : `工序用时 ${n} 天`, sdArrowTip: n => `两道工序间隔 ${n} 天`,
+  sdAge: '库龄', sdValue: '金额', sdStage: '当前工序', sdDaysWord: () => '天（自发料起）', sdIdle: n => n === 0 ? '今天已刷卡' : `${n} 天未刷卡`, sdSince: d => `自 ${d} 起`, sdNpl: '原辅料明细', sdNplTotal: '原辅料金额',
+  nplCols: { category: '类别', code: '编码', item: '物料名称', lotNo: '批号', unit: '单位', qty: '数量', value: '金额' },
+  blockedDays: n => `停滞 ${n} 天`, woQty: '工单数量', moValue: 'MO 在制品金额', materialIssue: '物料发放', remaining: n => `剩余 ${n} 件`, maxIdle: n => `最长未刷卡：${n} 天`, remarkSaved: '备注已保存', missingProcess: '缺少工单或工序', language: '语言',
+};
+
+export type Language = 'en' | 'zh' | 'vi';
+const dictionaries = { en, zh, vi };
+let language: Language = 'en';
+try {
+  const saved = localStorage.getItem('wip-language');
+  if (saved === 'en' || saved === 'zh' || saved === 'vi') language = saved;
+} catch { /* Storage may be unavailable. */ }
+export let T = dictionaries[language];
+const listeners = new Set<() => void>();
+export const getLanguage = () => language;
+export const subscribeLanguage = (listener: () => void) => {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+};
+export const setLanguage = (next: Language) => {
+  language = next;
+  T = dictionaries[next];
+  document.documentElement.lang = next === 'zh' ? 'zh-CN' : next;
+  try { localStorage.setItem('wip-language', next); } catch { /* Keep the in-memory selection. */ }
+  listeners.forEach(listener => listener());
+};
+document.documentElement.lang = language === 'zh' ? 'zh-CN' : language;

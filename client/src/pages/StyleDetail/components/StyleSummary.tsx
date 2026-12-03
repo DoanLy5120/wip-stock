@@ -3,6 +3,7 @@ import React from 'react';
 import type { WipLot } from '@/types/api';
 import { dmy, money, num, ymd } from '@/constants/wip';
 import { T } from '@/constants/wipLabels';
+import { processVars } from '@/constants/processColors';
 
 interface StyleSummaryProps {
   lot: WipLot;
@@ -21,7 +22,7 @@ const valueText = (value: number | null): string =>
       });
 
 const StyleSummary = ({ lot, sittingIn, tone }: StyleSummaryProps) => (
-  <section className="sd-card sd-summary">
+  <section className="sd-card sd-summary" style={processVars(lot.deptId) as React.CSSProperties}>
     <div className="sd-ident">
       <div className="sd-title">
         <h2>{lot.style ?? '—'}</h2>
@@ -39,11 +40,11 @@ const StyleSummary = ({ lot, sittingIn, tone }: StyleSummaryProps) => (
           <b>{lot.buyer ?? '—'}</b>
         </span>
         <span className="sd-fact">
-          <span>WO Qty</span>
+          <span>{T.woQty}</span>
           <b>{num(lot.qty)} {T.pcs}</b>
         </span>
         <span className="sd-fact">
-          <span>MO WIP Value</span>
+          <span>{T.moValue}</span>
           <b>{valueText(lot.moWipValue)}</b>
         </span>
       </div>
@@ -70,7 +71,7 @@ const StyleSummary = ({ lot, sittingIn, tone }: StyleSummaryProps) => (
 
       <div className="sd-metric is-now">
         <span>{T.sdStage}</span>
-        <b style={tone}>{sittingIn}</b>
+        <b className="sd-process-name">{sittingIn}</b>
         <em>{T.sdSince(dmy(lot.stageStartDate))}</em>
       </div>
     </div>

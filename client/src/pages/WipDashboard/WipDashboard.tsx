@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { toast } from "sonner";
 
 import type { WipLot } from "@/types/api";
 import { LEVELS, money, num } from "@/constants/wip";
+import AppHeader from '@/components/AppHeader';
 import { T } from "@/constants/wipLabels";
 import { apiErrorMessage } from "@/utils/apiError";
 
@@ -11,7 +11,6 @@ import AgeCards from "./components/AgeCards";
 import DashboardSkeleton from "./components/DashboardSkeleton";
 import StageBlock from "./components/StageBlock";
 import {
-  useSaveRemark,
   useWipLots,
   useWipSummary,
 } from "./hooks/useWipDashboard";
@@ -93,7 +92,6 @@ const WipDashboard = () => {
     q: query || undefined,
     audit,
   });
-  const remarkMutation = useSaveRemark();
 
   const summary = summaryQuery.data;
   const asOf = summary?.asOf ?? lotsQuery.data?.asOf ?? "";
@@ -167,38 +165,12 @@ const WipDashboard = () => {
     );
   };
 
-  const saveRemark = (lot: WipLot, value: string) => {
-  if (!lot.wo || lot.deptId === 'UNCLASSIFIED') {
-    toast.error('WO or Process is not available');
-    return;
-  }
-
-  remarkMutation.mutate(
-    {
-      stockId: lot.stockId,
-      wo: lot.wo,
-      process: lot.deptId,
-      remark: value,
-      user: 'TestUser',
-    },
-    {
-      onError: (error) => toast.error(apiErrorMessage(error, T.remarkError)),
-      onSuccess: () => toast.success('Remark saved'),
-    },
-  );
-};
-
   const isLoading = summaryQuery.isLoading || lotsQuery.isLoading;
   const isError = summaryQuery.isError || lotsQuery.isError;
-  const savingId = remarkMutation.isPending
-    ? (remarkMutation.variables?.stockId ?? null)
-    : null;
 
   return (
     <div className="app">
-      <header className="topbar">
-        <h1 className="brand-title">{T.titleMain}</h1>
-      </header>
+      <AppHeader />
 
       <main className="main">
         {isLoading ? (
@@ -338,14 +310,12 @@ const WipDashboard = () => {
                           page={pages[group.stage.id] ?? 1}
                           pageSize={perStage}
                           asOf={asOf}
-                          savingId={savingId}
                           onPage={(next) =>
                             setPages((prev) => ({
                               ...prev,
                               [group.stage.id]: Math.max(1, next),
                             }))
                           }
-                          onRemark={saveRemark}
                         />
                       ))
                     )}

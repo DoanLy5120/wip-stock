@@ -1,4 +1,5 @@
 import type { WipLevelKey } from '@/types/api';
+import { T } from './wipLabels';
 import {
   WIP_AGE_CUTS,
   WIP_LEVEL_KEYS,
@@ -16,17 +17,17 @@ export interface WipLevelTone {
 }
 
 const TONES: Record<WipLevelKey, { color: string; tint: string; text: string }> = {
-  green: { color: '#12855a', tint: '#e9f7ef', text: '#0e6b49' },
-  yellow: { color: '#c79a12', tint: '#fdf6e0', text: '#8a6b08' },
-  orange: { color: '#bf5f18', tint: '#fdf0e6', text: '#a34e0f' },
-  red: { color: '#c0301f', tint: '#fdeceb', text: '#a12a1b' },
+  green: { color: '#28b47f', tint: '#e6f9f0', text: '#157a55' },
+  yellow: { color: '#e6b52f', tint: '#fff8df', text: '#8a6507' },
+  orange: { color: '#ee8a38', tint: '#fff2e8', text: '#9d5110' },
+  red: { color: '#e3665e', tint: '#ffefee', text: '#a0332d' },
 };
 
 export const LEVELS: WipLevelTone[] = WIP_LEVEL_KEYS.map((key) => ({
   key,
   ...TONES[key],
-  label: WIP_LEVEL_LABELS[key],
-  legend: WIP_LEVEL_LEGENDS[key],
+  get label() { return T.levels[WIP_LEVEL_KEYS.indexOf(key)].label; },
+  get legend() { return T.levels[WIP_LEVEL_KEYS.indexOf(key)].legend; },
 }));
 
 export const AGE_CUTS = WIP_AGE_CUTS;

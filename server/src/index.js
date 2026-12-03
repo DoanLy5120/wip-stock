@@ -7,12 +7,10 @@ import {
   getLots,
   getStyleDetail,
   getSummary,
-  updateRemark,
-  WIP_REMARK_MAX,
 } from './wip.service.js';
 
 const app = express();
-const port = Number(process.env.PORT || 3000);
+const port = Number(process.env.PORT || 4000);
 
 app.use(cors());
 app.use(express.json());
@@ -66,38 +64,11 @@ app.get('/api/wip/styles/:style', async (req, res, next) => {
 });
 
 
-app.patch('/api/wip/remark', async (req, res, next) => {
-  try {
-    const { wo, process, remark, user } = req.body || {};
-
-    if (typeof wo !== 'string' || !wo.trim() ||
-        typeof process !== 'string' || !process.trim() ||
-        typeof user !== 'string' || !user.trim()) {
-      return fail(res, 400, 'VALIDATION',
-        'WO, Process and User are required');
-    }
-
-    if (typeof remark !== 'string') {
-      return fail(res, 400, 'VALIDATION',
-        'Remark must be a string');
-    }
-
-    if (remark.trim().length > WIP_REMARK_MAX) {
-      return fail(res, 400, 'VALIDATION',
-        `Remark must be at most ${WIP_REMARK_MAX} characters`);
-    }
-
-    res.json(await updateRemark({
-      wo: wo.trim(),
-      process: process.trim(),
-      remark: remark.trim(),
-      user: user.trim()
-    }));
-  } catch (error) {
-    next(error);
-  }
+// BI never accepts database writes.
+app.use('/api/wip', (req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  return fail(res, 405, 'READ_ONLY', 'This BI dashboard is read-only.');
 });
-
 
 app.use((error, _req, res, _next) => {
   const status = error.status || 500;

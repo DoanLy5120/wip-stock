@@ -1,4 +1,5 @@
 import { getPool, sql } from "./db.js";
+import { REPORT_FROM_DATE, moScope, openQueryLiteral } from "./report-scope.js";
 
 export const WIP_LEVEL_KEYS = ["green", "yellow", "orange", "red"];
 export const WIP_BLOCK_MIN_DAYS = 2;
@@ -115,86 +116,116 @@ export async function getAsOf() {
   return result.recordset[0].asOf;
 }
 
+let overviewCache = null;
 async function getOverviewData(asOf) {
+  if (overviewCache?.asOf === asOf && overviewCache.expires > Date.now()) return overviewCache.promise;
+  const entry = { asOf, expires: Infinity, promise: null };
+  entry.promise = loadOverviewData(asOf).then(rows => {
+    entry.expires = Date.now() + 60_000;
+    return rows;
+  }).catch(error => {
+    if (overviewCache === entry) overviewCache = null;
+    throw error;
+  });
+  overviewCache = entry;
+  return entry.promise;
+}
+
+async function loadOverviewData(asOf) {
+  const pool = await getPool();
+  // Filter by the actual first issue date, not the first issue within the range.
+  const eligible = await pool.request()
+    .input("fromDate", sql.Date, REPORT_FROM_DATE)
+    .input("asOf", sql.Date, asOf)
+    .query(`
+      SELECT d.mo_no
+      FROM [RDS].erp_t8_GI.dbo.scm_out2 d
+      JOIN [RDS].erp_t8_GI.dbo.scm_out1 h ON h.sheet_no = d.sheet_no
+      WHERE h.sheet_type = 'WLAGI' AND h.check_date IS NOT NULL
+        AND EXISTS (SELECT 1 FROM [RDS].erp_t8_GI.dbo.sfc_mo_ctrl_WIP_IT w WHERE w.mo_no = d.mo_no)
+      GROUP BY d.mo_no
+      HAVING MIN(h.check_date) >= @fromDate
+        AND MIN(h.check_date) < DATEADD(day, 1, @asOf)
+    `);
+  const mos = eligible.recordset.map(row => row.mo_no).filter(Boolean);
+  const rows = [];
+  // Keep each remote OPENQUERY bounded to a small set of manufacturing orders.
+  for (let offset = 0; offset < mos.length; offset += 100) {
+    rows.push(...await getOverviewBatch(asOf, mos.slice(offset, offset + 100)));
+  }
+  return rows.sort((a, b) => (b.ageDays ?? -1) - (a.ageDays ?? -1) || (b.idleDays ?? -1) - (a.idleDays ?? -1));
+}
+
+async function getOverviewBatch(asOf, mos) {
+  const scope = moScope(mos);
   const pool = await getPool();
 
-  const result = await pool.request().input("asOf", sql.Date, asOf).batch(`
-            SET NOCOUNT ON;
-
-            DROP TABLE IF EXISTS #WIP_MO, #IssueData, #WOData, #RoutingData, #ScanData, #StepData;
-
-            -- 1. WIP Value
-            SELECT mo_no, SUM(end_usd) AS WIPValue
-            INTO #WIP_MO
+  const result = await pool.request().input("asOf", sql.Date, asOf).query(`
+      ;WITH WIP_MO AS (
+SELECT mo_no, SUM(end_usd) AS WIPValue
             FROM (
                 SELECT mo_no, goods_type_desc, goods_no, goods_name, effect_no, unit_no, goods_no_cip,
                        SUM(end_qty) AS end_qty, SUM(end_usd) AS end_usd
                 FROM [RDS].erp_t8_GI.dbo.sfc_mo_ctrl_WIP_IT
-                WHERE mo_no = 'MOGIB261103008'
+                WHERE mo_no IN (${scope.local})
                 GROUP BY mo_no, goods_type_desc, goods_no, goods_name, effect_no, unit_no, goods_no_cip
                 HAVING SUM(end_qty) > 0 AND SUM(end_usd) > 0
             ) d
-            GROUP BY mo_no;
-
-            -- 2. Material Issue Date
-            SELECT d.mo_no, CAST(MIN(h.check_date) AS DATE) AS IssueDate
-            INTO #IssueData
+            GROUP BY mo_no
+),
+IssueData AS (
+SELECT d.mo_no, CAST(MIN(h.check_date) AS DATE) AS IssueDate
             FROM [RDS].erp_t8_GI.dbo.scm_out2 d
             JOIN [RDS].erp_t8_GI.dbo.scm_out1 h ON h.sheet_no = d.sheet_no
-            WHERE h.sheet_type = 'WLAGI' AND h.check_date IS NOT NULL AND d.mo_no = 'MOGIB261103008'
-            GROUP BY d.mo_no;
-
-            -- 3. Work Order
-            SELECT * INTO #WOData
-            FROM OPENQUERY(IGARMENT, '
+            WHERE h.sheet_type = 'WLAGI' AND h.check_date IS NOT NULL AND d.mo_no IN (${scope.local}) AND h.check_date < DATEADD(day, 1, @asOf)
+            GROUP BY d.mo_no
+),
+WOData AS (
+SELECT * FROM OPENQUERY(IGARMENT, '
                 SELECT WrkOrderID, TRIM(ExtField07) AS MO, TRIM(WrkOrder) AS WrkOrder, TRIM(Style) AS Style,
                        TRIM(ExtField10) AS CustomerStyle, OrderNo AS PO, Buyer, ExtField01 AS ProductType,
                        ExtField09 AS ItemCode, Qty AS OrderQty, ShipDate
                 FROM pywrkord
-                WHERE ExtField07 = ''MOGIB261103008''
-            ');
-
-            -- 4. Production Routing
-            SELECT * INTO #RoutingData
-            FROM OPENQUERY(IGARMENT, '
+                WHERE ExtField07 IN (${scope.remote})
+            ')
+),
+RoutingData AS (
+SELECT * FROM OPENQUERY(IGARMENT, '
                 SELECT TRIM(WrkOrder) AS WrkOrder, TRIM(Process) AS Process, StepNo, NextStep,
                        Description AS StepName, FirstStep, LastStep, StepTime AS SMV
                 FROM pywrkstp
-                WHERE WrkOrder = ''M27-M268-N0K-NK-56A#709-1-T8''
-            ');
-
-            -- 5. Scan Data
-            SELECT TRIM(WrkOrder) AS WrkOrder, StepNo,
+                WHERE WrkOrder IN (SELECT WrkOrder FROM pywrkord WHERE ExtField07 IN (${scope.remote}))
+            ')
+),
+ScanData AS (
+SELECT TRIM(WrkOrder) AS WrkOrder, StepNo,
                    CAST(MIN(RegDate) AS DATE) AS FirstDate, CAST(MAX(RegDate) AS DATE) AS LastDate,
                    SUM(Qty) AS ScanQty
-            INTO #ScanData
             FROM OPENQUERY(IGARMENT, '
                 SELECT WrkOrder, StepNo, RegDate, Qty
                 FROM pyregsum
-                WHERE WrkOrder = ''M27-M268-N0K-NK-56A#709-1-T8''
+                WHERE WrkOrder IN (SELECT WrkOrder FROM pywrkord WHERE ExtField07 IN (${scope.remote}))
             ')
-            GROUP BY TRIM(WrkOrder), StepNo;
-
-            -- 6. Combine WO, Routing and Scan Data
-            SELECT w.WrkOrderID, w.MO, w.WrkOrder, w.Style, w.CustomerStyle, w.PO, w.Buyer,
+            GROUP BY TRIM(WrkOrder), StepNo
+),
+StepData AS (
+SELECT w.WrkOrderID, w.MO, w.WrkOrder, w.Style, w.CustomerStyle, w.PO, w.Buyer,
                    w.ProductType, w.ItemCode, w.OrderQty, w.ShipDate,
                    s.Process, s.StepNo, s.NextStep, s.StepName, s.FirstStep, s.LastStep, s.SMV,
                    r.FirstDate, r.LastDate, ISNULL(r.ScanQty, 0) AS ScanQty
-            INTO #StepData
-            FROM #WOData w
-            LEFT JOIN #RoutingData s ON w.WrkOrder COLLATE DATABASE_DEFAULT = s.WrkOrder COLLATE DATABASE_DEFAULT
-            LEFT JOIN #ScanData r ON s.WrkOrder COLLATE DATABASE_DEFAULT = r.WrkOrder COLLATE DATABASE_DEFAULT
-                AND s.StepNo = r.StepNo;
-
-            -- 7. Calculate Process and Bottleneck Step
-            ;WITH ProcessData AS (
+            FROM WOData w
+            LEFT JOIN RoutingData s ON w.WrkOrder COLLATE DATABASE_DEFAULT = s.WrkOrder COLLATE DATABASE_DEFAULT
+            LEFT JOIN ScanData r ON s.WrkOrder COLLATE DATABASE_DEFAULT = r.WrkOrder COLLATE DATABASE_DEFAULT
+                AND s.StepNo = r.StepNo
+),
+ProcessData AS (
                 SELECT WrkOrder, Process, OrderQty, MIN(FirstDate) AS FirstDate, MAX(LastDate) AS LastDate,
                        SUM(SMV) AS StageSMV,
                        SUM(CASE WHEN FirstStep = 1 THEN ScanQty ELSE 0 END) AS InputQty,
                        SUM(CASE WHEN LastStep = 1 THEN ScanQty ELSE 0 END) AS OutputQty,
                        SUM(CASE WHEN FirstStep = 1 THEN 1 ELSE 0 END) AS FirstStepCount,
                        SUM(CASE WHEN LastStep = 1 THEN 1 ELSE 0 END) AS LastStepCount
-                FROM #StepData
+                FROM StepData
                 WHERE Process IS NOT NULL
                 GROUP BY WrkOrder, Process, OrderQty
             ),
@@ -212,13 +243,11 @@ async function getOverviewData(asOf) {
                        p.ScanQty - c.ScanQty AS StepPendingQty,
                        ROW_NUMBER() OVER (PARTITION BY c.WrkOrder, c.Process ORDER BY p.ScanQty - c.ScanQty DESC,
                            DATEDIFF(day, c.LastDate, @asOf) DESC, c.StepNo) AS rn
-                FROM #StepData c
-                JOIN #StepData p ON p.WrkOrder = c.WrkOrder AND p.Process = c.Process AND p.NextStep = c.StepNo
+                FROM StepData c
+                JOIN StepData p ON p.WrkOrder = c.WrkOrder AND p.Process = c.Process AND p.NextStep = c.StepNo
                 WHERE p.ScanQty > c.ScanQty
             )
-
-            -- 8. Final Overview
-            SELECT w.WrkOrderID AS stockId, m.mo_no AS mo, w.Style AS style, w.CustomerStyle AS customerStyle,
+SELECT w.WrkOrderID AS stockId, m.mo_no AS mo, w.Style AS style, w.CustomerStyle AS customerStyle,
                    w.WrkOrder AS wo, w.PO AS po, w.Buyer AS buyer, w.ProductType AS productType,
                    w.ItemCode AS itemCode, w.OrderQty AS qty, 'PCS' AS unit,
                    COALESCE(s.Process, 'UNCLASSIFIED') AS process, s.StageSMV AS smv,
@@ -235,9 +264,9 @@ async function getOverviewData(asOf) {
                         WHEN DATEDIFF(day, i.IssueDate, @asOf) >= 22 THEN 2
                         WHEN DATEDIFF(day, i.IssueDate, @asOf) >= 15 THEN 1
                         ELSE 0 END AS ageLevel
-            FROM #WIP_MO m
-            LEFT JOIN #WOData w ON m.mo_no COLLATE DATABASE_DEFAULT = w.MO COLLATE DATABASE_DEFAULT
-            LEFT JOIN #IssueData i ON m.mo_no = i.mo_no
+            FROM WIP_MO m
+            LEFT JOIN WOData w ON m.mo_no COLLATE DATABASE_DEFAULT = w.MO COLLATE DATABASE_DEFAULT
+            LEFT JOIN IssueData i ON m.mo_no = i.mo_no
             LEFT JOIN StageRanked s ON w.WrkOrder = s.WrkOrder AND s.rn = 1
             LEFT JOIN StepRanked b ON s.WrkOrder = b.WrkOrder AND s.Process = b.Process
                  AND b.rn = 1 AND s.IdleDays > 2 AND s.PendingQty > 0
@@ -251,10 +280,7 @@ async function getOverviewData(asOf) {
                 ORDER BY h.created_at DESC, h.id DESC
             ) h
             ORDER BY ageDays DESC, idleDays DESC;
-
-            -- 9. Cleanup
-            DROP TABLE IF EXISTS #StepData, #ScanData, #RoutingData, #WOData, #IssueData, #WIP_MO;
-        `);
+`);
 
   return result.recordset;
 }
@@ -396,6 +422,7 @@ async function getNplData(mo, current) {
 
 async function getTimelineData(wo) {
   const pool = await getPool();
+  const remoteWo = openQueryLiteral(wo);
 
   const result = await pool.request().input("wo", sql.VarChar(100), wo).query(`
       ;WITH Routing AS (
@@ -403,21 +430,21 @@ async function getTimelineData(wo) {
           SELECT WrkOrder, SeqNo, StepNo, TRIM(Process) AS Process,
                  Description AS StepName, StepTime AS SMV, FirstStep, LastStep, NextStep
           FROM pywrkstp
-          WHERE WrkOrder = ''M27-M268-N0K-NK-56A#709-1-T8''
+          WHERE WrkOrder = ${remoteWo}
         ')
       ),
       Swipe AS (
         SELECT * FROM OPENQUERY(IGARMENT, '
           SELECT DISTINCT WrkOrder, StepNo, DATE(RegDate) AS SwipeDate
           FROM pyregsum
-          WHERE WrkOrder = ''M27-M268-N0K-NK-56A#709-1-T8''
+          WHERE WrkOrder = ${remoteWo}
         ')
       ),
       BundleData AS (
         SELECT * FROM OPENQUERY(IGARMENT, '
           SELECT WrkOrder, BundleNo, Qty
           FROM pybundle
-          WHERE WrkOrder = ''M27-M268-N0K-NK-56A#709-1-T8''
+          WHERE WrkOrder = ${remoteWo}
             AND BundleNo > 0
         ')
       ),
@@ -425,11 +452,11 @@ async function getTimelineData(wo) {
         SELECT * FROM OPENQUERY(IGARMENT, '
           SELECT WrkOrder, BundleNo, StepNo
           FROM pytckreg
-          WHERE WrkOrder = ''M27-M268-N0K-NK-56A#709-1-T8'' AND BundleNo > 0
+          WHERE WrkOrder = ${remoteWo} AND BundleNo > 0
           UNION
           SELECT WrkOrder, BundleNo, StepNo
           FROM pywrktck
-          WHERE WrkOrder = ''M27-M268-N0K-NK-56A#709-1-T8'' AND BundleNo > 0
+          WHERE WrkOrder = ${remoteWo} AND BundleNo > 0
         ')
       ),
       ProcessEnd AS (
@@ -513,92 +540,6 @@ async function getTimelineData(wo) {
   return result.recordset;
 }
 
-async function syncBottleneckHistory(current, timeline, asOf) {
-  const pool = await getPool();
-
-  for (const row of timeline) {
-    if (!row.lastDate) continue;
-
-    const idleDays = dayDiff(row.lastDate, asOf);
-    const remainingQty = nullableNumber(row.remainingQty);
-
-    await pool
-      .request()
-      .input("mo", sql.VarChar(50), current.mo)
-      .input("wo", sql.VarChar(100), current.wo)
-      .input("process", sql.NVarChar(100), row.process)
-      .input("stepNo", sql.Int, row.lastStepNo ?? null)
-      .input("lastSwipeDate", sql.Date, row.lastDate)
-      .input("idleDays", sql.Int, idleDays)
-      .input("remainingQty", sql.Decimal(18, 3), remainingQty)
-      .input("minDays", sql.Int, WIP_BLOCK_MIN_DAYS).query(`
-        SET XACT_ABORT ON;
-        BEGIN TRANSACTION;
-
-        -- Update số ngày của đợt nghẽn hiện tại
-        IF @remainingQty > 0 AND @idleDays > @minDays
-        BEGIN
-          UPDATE dbo.bi_wip_bottleneck_history WITH (UPDLOCK, HOLDLOCK)
-          SET idle_days = @idleDays
-          WHERE wrk_order = @wo AND process = @process
-            AND last_swipe_date = @lastSwipeDate
-            AND resolved_date IS NULL
-            AND idle_days < @idleDays;
-
-          -- Chưa có đợt nghẽn này thì tạo mới
-          IF NOT EXISTS (
-            SELECT 1
-            FROM dbo.bi_wip_bottleneck_history WITH (UPDLOCK, HOLDLOCK)
-            WHERE wrk_order = @wo AND process = @process
-              AND last_swipe_date = @lastSwipeDate
-          )
-          BEGIN
-            INSERT INTO dbo.bi_wip_bottleneck_history
-              (mo_no, wrk_order, process, step_no, idle_days,
-               last_swipe_date, remark, created_by)
-            VALUES
-              (@mo, @wo, @process, @stepNo, @idleDays,
-               @lastSwipeDate, N'', N'SYSTEM');
-          END
-        END
-
-        COMMIT TRANSACTION;
-      `);
-  }
-}
-
-async function resolveBottleneckHistory(wo, process, swipeDates) {
-  const pool = await getPool();
-
-  const result = await pool
-    .request()
-    .input("wo", sql.VarChar(100), wo)
-    .input("process", sql.NVarChar(100), process).query(`
-      SELECT id, CONVERT(char(10), last_swipe_date, 23) AS lastSwipeDate
-      FROM dbo.bi_wip_bottleneck_history
-      WHERE wrk_order = @wo AND process = @process
-        AND resolved_date IS NULL
-    `);
-
-  const dates = [...new Set(swipeDates)].sort();
-
-  for (const log of result.recordset) {
-    const resolvedDate = dates.find((date) => date > log.lastSwipeDate);
-
-    if (!resolvedDate) continue;
-
-    await pool
-      .request()
-      .input("id", sql.BigInt, log.id)
-      .input("resolvedDate", sql.Date, resolvedDate).query(`
-        UPDATE dbo.bi_wip_bottleneck_history
-        SET resolved_date = @resolvedDate,
-            idle_days = DATEDIFF(day, last_swipe_date, @resolvedDate)
-        WHERE id = @id AND resolved_date IS NULL
-      `);
-  }
-}
-
 async function getBottleneckHistory(wo) {
   const pool = await getPool();
 
@@ -642,17 +583,13 @@ export async function getStyleDetail(style, wo = null) {
     getNplData(current.mo, current),
   ]);
 
-  for (const row of timeline) {
-    await resolveBottleneckHistory(
-      current.wo,
-      row.process,
-      (row.swipeDates || "").split(",").filter(Boolean),
-    );
-  }
-
-  await syncBottleneckHistory(current, timeline, asOf);
-
-  const history = await getBottleneckHistory(current.wo);
+  // Infer resolved episodes in memory. A detail GET never updates history tables.
+  const history = (await getBottleneckHistory(current.wo)).map(log => {
+    if (log.resolvedDate) return log;
+    const dates = (timeline.find(row => row.process === log.process)?.swipeDates || '').split(',').filter(Boolean).sort();
+    const resolvedDate = dates.find(date => date > log.lastSwipeDate);
+    return resolvedDate ? { ...log, resolvedDate, idleDays: dayDiff(log.lastSwipeDate, resolvedDate) } : log;
+  });
 
   return {
     asOf,
@@ -716,11 +653,12 @@ function buildFlow(current, timeline, history = [], asOf) {
 
       idleDays: dayDiff(row.lastDate, asOf),
 
-      maxIdle: nullableNumber(maxLog?.idleDays),
-      idleFrom: displayLog?.lastSwipeDate ?? null,
-      idleTo: displayLog?.resolvedDate ?? null,
+      maxIdle: nullableNumber(maxLog?.idleDays ?? row.maxIdle),
+      idleFrom: displayLog?.lastSwipeDate ?? row.idleFrom ?? null,
+      idleTo: displayLog?.resolvedDate ?? row.idleTo ?? null,
 
-      blockedDays: nullableNumber(activeLog?.idleDays),
+      blockedDays: row.remainingQty > 0 && dayDiff(row.lastDate, asOf) > WIP_BLOCK_MIN_DAYS
+        ? dayDiff(row.lastDate, asOf) : null,
       reason: displayLog?.remark ?? null,
       remarkIdleDays: nullableNumber(displayLog?.idleDays),
       remarkDate: displayLog?.createdAt ?? null,
@@ -738,50 +676,4 @@ function buildFlow(current, timeline, history = [], asOf) {
   }
 
   return nodes;
-}
-
-export async function updateRemark({ wo, process, remark, user }) {
-  const pool = await getPool();
-  const trimmed = String(remark ?? "").trim();
-
-  if (!wo || !process || !user || trimmed.length > WIP_REMARK_MAX) {
-    const error = new Error("Invalid remark information");
-    error.status = 400;
-    throw error;
-  }
-
-  const asOf = await getAsOf();
-  const rows = await getOverviewData(asOf);
-
-  const current = rows.find((r) => r.wo === wo && r.process === process);
-
-  if (!current || current.process === "UNCLASSIFIED") {
-    const error = new Error("WO or Process not found in current WIP");
-    error.status = 404;
-    throw error;
-  }
-
-  const result = await pool
-    .request()
-    .input("wo", sql.VarChar(100), current.wo)
-    .input("process", sql.NVarChar(100), current.process)
-    .input("lastSwipeDate", sql.Date, current.lastSwipeDate)
-    .input("remark", sql.NVarChar(1000), trimmed)
-    .input("user", sql.NVarChar(100), user).query(`
-    UPDATE dbo.bi_wip_bottleneck_history
-    SET remark = @remark
-    OUTPUT INSERTED.id, INSERTED.remark,
-           @user AS remarkBy,
-           SYSDATETIME() AS remarkDate
-    WHERE wrk_order = @wo AND process = @process
-      AND last_swipe_date = @lastSwipeDate
-      AND resolved_date IS NULL
-      AND idle_days > 2
-  `);
-
-  if (!result.recordset.length) {
-    const error = new Error("No active bottleneck found");
-    error.status = 409;
-    throw error;
-  }
 }

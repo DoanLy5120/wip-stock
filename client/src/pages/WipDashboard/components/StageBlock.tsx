@@ -2,10 +2,9 @@ import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import type { WipLot, WipStageSummary } from "@/types/api";
-import { dmy, levelVars, money, num } from "@/constants/wip";
+import { dmy, money, num } from "@/constants/wip";
 import { T } from "@/constants/wipLabels";
 
-import RemarkCell from "./RemarkCell";
 
 interface StageBlockProps {
   stage: WipStageSummary;
@@ -13,9 +12,7 @@ interface StageBlockProps {
   page: number;
   pageSize: number;
   asOf: string;
-  savingId: number | null;
   onPage: (page: number) => void;
-  onRemark: (lot: WipLot, value: string) => void;
 }
 
 const Chevron = ({ dir = "right" }: { dir?: "left" | "right" }) => (
@@ -55,9 +52,7 @@ const StageBlock = ({
   page,
   pageSize,
   asOf,
-  savingId,
   onPage,
-  onRemark,
 }: StageBlockProps) => {
   const navigate = useNavigate();
   const pages = Math.max(1, Math.ceil(lots.length / pageSize));
@@ -65,15 +60,9 @@ const StageBlock = ({
   const from = (safePage - 1) * pageSize;
   const visible = lots.slice(from, from + pageSize);
 
-  const qty = lots.reduce((sum, lot) => sum + lot.qty, 0);
   const usd = lots.every((lot) => lot.usd !== null)
     ? lots.reduce((sum, lot) => sum + (lot.usd ?? 0), 0)
     : null;
-
-  const knownLevels = lots.flatMap((lot) =>
-    lot.level === null ? [] : [lot.level],
-  );
-  const maxLevel = knownLevels.length ? Math.max(...knownLevels) : null;
 
   const styleCount = new Set(lots.map((lot) => lot.style).filter(Boolean)).size;
 
@@ -90,14 +79,14 @@ const StageBlock = ({
   return (
     <section className="stage-block">
       <div className="stage-block-head">
-        <span className="sb-no" style={levelVars(maxLevel)} aria-hidden="true">
+        <span className="sb-no" aria-hidden="true">
           {String(stage.seq).padStart(2, "0")}
         </span>
         <h3>{stage.nameEn}</h3>
-        <span className="sb-meta">
-          {styleCount} {T.styleUnit(styleCount)} · {num(qty)} {T.pcs}
-          {usd !== null ? ` · ${money(usd)}` : ""}
-        </span>
+        <div className="sb-meta">
+          <span className="sb-stat"><b>{num(styleCount)}</b> {T.styleUnit(styleCount)}</span>
+          {usd !== null ? <span className="sb-stat"><b>{money(usd)}</b></span> : null}
+        </div>
         {pages > 1 ? (
           <div className="pager sb-pager">
             <button
@@ -127,7 +116,7 @@ const StageBlock = ({
 
       <table className="dept">
         <colgroup>
-          <col style={{ width: "12%" }} />
+          <col style={{ width: "17%" }} />
           <col style={{ width: "7%" }} />
           <col style={{ width: "7%" }} />
           <col style={{ width: "8%" }} />
@@ -137,7 +126,7 @@ const StageBlock = ({
           <col style={{ width: "10%" }} />
           <col style={{ width: "6%" }} />
           <col style={{ width: "5%" }} />
-          <col style={{ width: "17%" }} />
+          <col style={{ width: "12%" }} />
           <col style={{ width: "7%" }} />
         </colgroup>
         <thead>
@@ -221,15 +210,7 @@ const StageBlock = ({
                 className="c-remark"
                 onClick={(event) => event.stopPropagation()}
               >
-                {lot.wo && lot.deptId !== "UNCLASSIFIED" ? (
-                  <RemarkCell
-                    value={lot.remark ?? ""}
-                    saving={savingId !== null && savingId === lot.stockId}
-                    onSave={(next) => onRemark(lot, next)}
-                  />
-                ) : (
-                  <span>—</span>
-                )}
+                <span title={lot.remark ?? ''}>{lot.remark || '—'}</span>
               </td>
               <td>
                 {lot.level !== null && lot.ageDays !== null ? (

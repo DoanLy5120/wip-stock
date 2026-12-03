@@ -1,4 +1,5 @@
 import React from 'react';
+import { T } from '@/constants/wipLabels';
 
 import { Skeleton } from '@/components/Skeleton';
 
@@ -32,18 +33,18 @@ const DashboardSkeleton = () => (
                 <table className="dept">
                   <thead>
                     <tr>
-                      <th>Style</th>
-                      <th>PO</th>
-                      <th>Buyer</th>
-                      <th>Product Type</th>
-                      <th className="r">Qty</th>
-                      <th>Start date</th>
-                      <th>Lastest Date</th>
-                      <th>Bottleneck step</th>
-                      <th className="r">Idle days</th>
-                      <th className="r">SMV (M)</th>
-                      <th>Remark</th>
-                      <th>Alert</th>
+                      <th>{T.cols.style}</th>
+                      <th>{T.cols.po}</th>
+                      <th>{T.cols.buyer}</th>
+                      <th>{T.cols.type}</th>
+                      <th className="r">{T.cols.qty}</th>
+                      <th>{T.cols.start}</th>
+                      <th>{T.cols.latest}</th>
+                      <th>{T.cols.step}</th>
+                      <th className="r">{T.cols.idle}</th>
+                      <th className="r">{T.cols.smv}</th>
+                      <th>{T.cols.remark}</th>
+                      <th>{T.cols.alert}</th>
                     </tr>
                   </thead>
                   <tbody>
