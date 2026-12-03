@@ -1725,11 +1725,16 @@ a.cell-style:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px
 
 /* Process state colors */
 
-.fr.is-issue,
+.fr.is-issue {
+  --node-color: #64748b;
+  --node-bg: #f1f5f9;
+  --node-line: #cbd5e1;
+}
+
 .fr.is-done {
-  --node-color: #10b981;
-  --node-bg: #ecfdf5;
-  --node-line: #6ac9ae;
+  --node-color: #64748b;
+  --node-bg: #f1f5f9;
+  --node-line: #cbd5e1;
 }
 
 .fr.is-started,
@@ -1915,10 +1920,12 @@ a.cell-style:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px
   overflow-wrap: anywhere;
 }
 
-.fr.is-issue .fr-name,
+.fr.is-issue .fr-name { color: #64748b; }
+
 .fr.is-done .fr-name {
-  color: #059669;
+  color: #64748b;
 }
+.fr.is-done .fr-badge { background: #64748b; }
 
 .fr.is-now .fr-name { color: var(--node-color); }
 .fr.is-todo .fr-name { color: #94a3b8; }

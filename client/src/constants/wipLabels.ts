@@ -10,7 +10,7 @@ const en = {
   snapshot: 'Snapshot',
 
   levels: [
-    { label: '≤ 14 days', legend: 'Green · 0–14 days in WIP' },
+    { label: '≤ 14 days on the line', legend: 'Green · 0–14 days in WIP' },
     { label: '15–21 days', legend: 'Yellow · 15–21 days in WIP' },
     { label: '22–28 days', legend: 'Orange · 22–28 days in WIP' },
     { label: '29+ days', legend: 'Red · 29 days or more in WIP' },
