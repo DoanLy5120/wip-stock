@@ -1,4 +1,5 @@
 import React from "react";
+import { Factory } from 'lucide-react';
 
 import type { WipFlowNode } from "@/types/api";
 import { WIP_BLOCK_MIN_DAYS } from "@/types/api";
@@ -89,6 +90,7 @@ const FlowStep = ({ node, index, next }: FlowStepProps) => {
     remainingQty === 0
   );
   const visualKind = isIssue ? "issue" : isDone ? "done" : node.kind;
+  const isInProgress = !isDone && !isIssue && (node.kind === 'now' || node.kind === 'started');
 
   const hasRemaining =
     !isDone &&
@@ -122,7 +124,7 @@ const FlowStep = ({ node, index, next }: FlowStepProps) => {
     <div className={className}>
       {/* Remaining quantity above the timeline */}
       <div className="fr-top">
-        {hasRemaining && remainingQty !== null ? (
+        {isInProgress && remainingQty !== null ? (
           <span className="fr-remaining">
             <BoxIcon />
             {T.remaining(formatQty(remainingQty))}
@@ -149,6 +151,13 @@ const FlowStep = ({ node, index, next }: FlowStepProps) => {
 
       <span className="fr-name">{isIssue ? T.materialIssue : node.label}</span>
 
+      {node.isOutsourced ? (
+        <span className="fr-outsourced" title={node.outsourcingCodes?.join(', ')}>
+          <Factory size={12} strokeWidth={1.8} aria-hidden="true" />
+          {T.outsourced}
+        </span>
+      ) : null}
+
       <span className="fr-date">
         {isIssue
           ? ymd(node.date)
@@ -160,7 +169,7 @@ const FlowStep = ({ node, index, next }: FlowStepProps) => {
       {/* Idle and remark are always visible */}
       {hasWarning ? (
         <div className={`fr-block${isBlocked ? " is-current-block" : ""}`}>
-          <div className="fr-block-days">
+          {isBlocked || hasHistory ? <div className="fr-block-days">
             {isBlocked ? <AlertIcon /> : <ClockIcon />}
 
             <span>
@@ -170,7 +179,7 @@ const FlowStep = ({ node, index, next }: FlowStepProps) => {
                   ? T.maxIdle(maxIdle!)
                   : T.cols.remark}
             </span>
-          </div>
+          </div> : null}
 
           {isBlocked && hasHistory ? (
             <span className="fr-block-meta">{T.maxIdle(maxIdle!)}</span>

@@ -7,6 +7,8 @@ import {
   getLots,
   getStyleDetail,
   getSummary,
+  updateRemark,
+  WIP_REMARK_MAX,
 } from './wip.service.js';
 
 const app = express();
@@ -64,7 +66,21 @@ app.get('/api/wip/styles/:style', async (req, res, next) => {
 });
 
 
-// BI never accepts database writes.
+app.patch('/api/wip/remark', async (req, res, next) => {
+  try {
+    const { wo, process, remark, user } = req.body || {};
+    if ([wo, process, user].some(value => typeof value !== 'string' || !value.trim()) ||
+        typeof remark !== 'string' || remark.length > WIP_REMARK_MAX ||
+        wo.length > 100 || process.length > 100 || user.length > 100) {
+      return fail(res, 400, 'VALIDATION', `WO, Process and User are required; remark must be at most ${WIP_REMARK_MAX} characters.`);
+    }
+    res.json(await updateRemark({ wo: wo.trim(), process: process.trim(), remark: remark.trim(), user: user.trim() }));
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Other report endpoints remain read-only.
 app.use('/api/wip', (req, res, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   return fail(res, 405, 'READ_ONLY', 'This BI dashboard is read-only.');
@@ -83,6 +99,6 @@ app.use((error, _req, res, _next) => {
   });
 });
 
-app.listen(port, () => {
+app.listen(port, '127.0.0.1', () => {
   console.log(`[wip] API listening on http://localhost:${port}`);
 });

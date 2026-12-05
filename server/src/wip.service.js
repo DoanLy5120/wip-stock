@@ -1,9 +1,49 @@
 import { getPool, sql } from "./db.js";
-import { REPORT_FROM_DATE, moScope, openQueryLiteral } from "./report-scope.js";
+import { REPORT_DAYS, moScope, openQueryLiteral } from "./report-scope.js";
 
 export const WIP_LEVEL_KEYS = ["green", "yellow", "orange", "red"];
 export const WIP_BLOCK_MIN_DAYS = 2;
 export const WIP_REMARK_MAX = 120;
+
+export async function updateRemark({ wo, process, remark, user }) {
+  // Reuse the server snapshot that supplied the dashboard instead of querying
+  // both linked ERP servers again for each note. Refresh snapshots over 5 min.
+  const rows = overviewCache && overviewCache.expires + 240_000 > Date.now()
+    ? await overviewCache.promise
+    : await getOverviewData(await getAsOf());
+  const current = rows.find(row => row.wo === wo && row.process === process);
+  if (!current || process === 'UNCLASSIFIED') {
+    const error = new Error('WO or Process not found in current WIP');
+    error.status = 404;
+    error.code = 'NOT_FOUND';
+    throw error;
+  }
+  const pool = await getPool();
+  const result = await pool.request()
+    .input('mo', sql.VarChar(50), current.mo)
+    .input('wo', sql.VarChar(100), current.wo)
+    .input('process', sql.NVarChar(100), current.process)
+    .input('stepNo', sql.Int, current.stepNo ?? null)
+    .input('idleDays', sql.Int, current.idleDays ?? null)
+    .input('lastSwipeDate', sql.Date, current.lastSwipeDate ?? null)
+    .input('remark', sql.NVarChar(1000), remark)
+    .input('user', sql.NVarChar(100), user)
+    .query(`
+      INSERT INTO dbo.bi_wip_bottleneck_history
+        (mo_no, wrk_order, process, step_no, idle_days,
+         last_swipe_date, remark, created_by)
+      OUTPUT INSERTED.id, INSERTED.remark,
+             INSERTED.created_by AS remarkBy,
+             INSERTED.created_at AS remarkDate
+      VALUES (@mo, @wo, @process, @stepNo, @idleDays,
+              @lastSwipeDate, @remark, @user)
+    `);
+  const saved = result.recordset[0];
+  current.remark = saved.remark;
+  current.remarkBy = saved.remarkBy;
+  current.remarkDate = saved.remarkDate;
+  return { stockId: Number(current.stockId), wo, process, ...saved };
+}
 
 // const LEVEL_CASE = `CASE
 //     WHEN DATEDIFF(day, s.IssueDate, @asOf) >= 29 THEN 3
@@ -133,10 +173,10 @@ async function getOverviewData(asOf) {
 
 async function loadOverviewData(asOf) {
   const pool = await getPool();
-  // Filter by the actual first issue date, not the first issue within the range.
+  // Scope by the actual first material issue, keeping full scan history.
   const eligible = await pool.request()
-    .input("fromDate", sql.Date, REPORT_FROM_DATE)
-    .input("asOf", sql.Date, asOf)
+    .input('asOf', sql.Date, asOf)
+    .input('days', sql.Int, REPORT_DAYS)
     .query(`
       SELECT d.mo_no
       FROM [RDS].erp_t8_GI.dbo.scm_out2 d
@@ -144,7 +184,7 @@ async function loadOverviewData(asOf) {
       WHERE h.sheet_type = 'WLAGI' AND h.check_date IS NOT NULL
         AND EXISTS (SELECT 1 FROM [RDS].erp_t8_GI.dbo.sfc_mo_ctrl_WIP_IT w WHERE w.mo_no = d.mo_no)
       GROUP BY d.mo_no
-      HAVING MIN(h.check_date) >= @fromDate
+      HAVING MIN(h.check_date) >= DATEADD(day, 1 - @days, @asOf)
         AND MIN(h.check_date) < DATEADD(day, 1, @asOf)
     `);
   const mos = eligible.recordset.map(row => row.mo_no).filter(Boolean);
@@ -556,6 +596,23 @@ async function getBottleneckHistory(wo) {
   return result.recordset;
 }
 
+async function getOutsourcedProcesses(mo) {
+  const pool = await getPool();
+  const result = await pool.request().query(`
+    SELECT DISTINCT process, processName, outsourcingCode
+    FROM OPENQUERY([RDS], '
+      SELECT p.def02 AS process, p.pro_name AS processName, s.def03 AS outsourcingCode
+      FROM erp_t8_GI.dbo.sfc_mo2 s2
+      INNER JOIN erp_t8_GI.dbo.sfc_mo1 s1 ON s1.sheet_no = s2.mo_no0
+      INNER JOIN erp_t8_GI.dbo.bas_pro p ON s2.pro_no = p.pro_no
+      INNER JOIN erp_t8_GI.dbo.sfc_mo_ctrl s ON s.sheet_no = s1.sheet_no
+      WHERE s1.sheet_kind = ''0'' AND s1.sheet_no = ${openQueryLiteral(mo)}
+        AND (s.def03 LIKE ''VH%'' OR s.def03 LIKE ''VB%'' OR s.def03 LIKE ''VA%'')
+    ')
+  `);
+  return result.recordset;
+}
+
 export async function getStyleDetail(style, wo = null) {
   const asOf = await getAsOf();
   const rows = (await getOverviewData(asOf)).map(toLot);
@@ -578,9 +635,10 @@ export async function getStyleDetail(style, wo = null) {
 
   const current = matches[0];
 
-  const [timeline, npl] = await Promise.all([
+  const [timeline, npl, outsourcedProcesses] = await Promise.all([
     getTimelineData(current.wo),
     getNplData(current.mo, current),
+    getOutsourcedProcesses(current.mo),
   ]);
 
   // Infer resolved episodes in memory. A detail GET never updates history tables.
@@ -595,7 +653,18 @@ export async function getStyleDetail(style, wo = null) {
     asOf,
     lot: current,
     sittingIn: current.deptName,
-    flow: buildFlow(current, timeline, history, asOf),
+    flow: buildFlow(current, timeline, history, asOf).map(node => {
+      // IGM embroidery variants (EMB-A, EMB-B, ...) share ERP's EMB code.
+      // Accessory routes remain separate; swipe activity never hides outsourcing.
+      const processCode = node.key.trim().toUpperCase().replace(/^EMB-[A-Z]$/, 'EMB');
+      const matches = outsourcedProcesses.filter(item =>
+        String(item.process || '').trim().toUpperCase() === processCode);
+      return {
+        ...node,
+        isOutsourced: matches.length > 0,
+        outsourcingCodes: [...new Set(matches.map(item => String(item.outsourcingCode).trim()))],
+      };
+    }),
     npl,
   };
 }

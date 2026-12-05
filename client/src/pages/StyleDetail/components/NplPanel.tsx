@@ -51,7 +51,7 @@ const NplPanel = ({ sheet }: { sheet: NplSheet }) => {
     <section className="sd-card sd-nplcard">
       <div className="sd-npl-head">
         <h2 className="sd-hist-title">{T.sdNpl}</h2>
-        <span className="sd-npl-scope">MO: {sheet.mo}</span>
+        <span className="sd-npl-scope"><strong>MO:</strong> {sheet.mo}</span>
       </div>
       <div
         className="sd-npl-scroll"

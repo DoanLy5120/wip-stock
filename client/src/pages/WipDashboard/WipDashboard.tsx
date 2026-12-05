@@ -66,9 +66,8 @@ const WipDashboard = () => {
     setDraft(query);
   }, [query]);
 
-  useEffect(() => {
-    if (draft === query) return undefined;
-    const timer = setTimeout(() => {
+  const submitSearch = (event: React.FormEvent) => {
+    event.preventDefault();
       setParams(
         (prev) => {
           const next = new URLSearchParams(prev);
@@ -78,9 +77,7 @@ const WipDashboard = () => {
         },
         { replace: true },
       );
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [draft, query, setParams]);
+  };
 
   useEffect(() => {
     setPages({});
@@ -172,7 +169,7 @@ const WipDashboard = () => {
     <div className="app">
       <AppHeader />
 
-      <main className="main">
+      <main className="main dashboard-main">
         {isLoading ? (
           <DashboardSkeleton />
         ) : isError ? (
@@ -230,6 +227,7 @@ const WipDashboard = () => {
                     </h2>
                   </div>
 
+                  <form className="search-form" onSubmit={submitSearch} role="search">
                   <div className={`search${query ? " is-filled" : ""}`}>
                     <span className="search-ico" aria-hidden="true">
                       <SearchIcon />
@@ -257,6 +255,8 @@ const WipDashboard = () => {
                       </button>
                     ) : null}
                   </div>
+                  <button type="submit" className="search-submit">{T.searchButton}</button>
+                  </form>
 
                   <div className="detail-head-right">
                     {level !== null ? (

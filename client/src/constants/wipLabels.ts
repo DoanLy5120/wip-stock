@@ -5,15 +5,17 @@ import { WIP_BLOCK_MIN_DAYS, WIP_REMARK_MAX } from '@/types/api';
  * Keep the wording identical to `source_package/creative/i18n.jsx` (en).
  */
 const en = {
+  searchButton: 'Search',
+  outsourced: 'Outsourced',
   titleMain: 'WIP Stock Analysis',
   brandSub: 'Germton Group · WIP intelligence',
   snapshot: 'Snapshot',
 
   levels: [
     { label: '≤ 14 days on the line', legend: 'Green · 0–14 days in WIP' },
-    { label: '15–21 days', legend: 'Yellow · 15–21 days in WIP' },
-    { label: '22–28 days', legend: 'Orange · 22–28 days in WIP' },
-    { label: '29+ days', legend: 'Red · 29 days or more in WIP' },
+    { label: '15–21 days · > 2 weeks', legend: 'Yellow · 15–21 days in WIP' },
+    { label: '22–28 days · > 3 weeks', legend: 'Orange · 22–28 days in WIP' },
+    { label: '29+ days · > 4 weeks', legend: 'Red · 29 days or more in WIP' },
   ],
 
   styleUnit: (n: number): string => (n === 1 ? 'style' : 'styles'),
@@ -95,12 +97,14 @@ const en = {
     qty: 'Qty',
     value: 'Value',
   },
-  blockedDays: (days: number) => `${days}d blocked`,
+  blockedDays: (days: number) => `Blocked: ${days} ${days === 1 ? 'Day' : 'Days'}`,
   blockMinDays: WIP_BLOCK_MIN_DAYS,
   woQty: 'WO quantity',
   moValue: 'MO WIP value',
   materialIssue: 'Material issue',
   remaining: (n: string) => `${n} pcs left`,
+  recordedQty: (n: string) => `${n} pcs recorded`,
+  remainingUnknown: 'Remaining quantity is unknown. Recorded quantity is not the remaining quantity.',
   maxIdle: (n: number) => `Max idle: ${n}d`,
   remarkSaved: 'Remark saved',
   missingProcess: 'WO or Process is not available',
@@ -110,6 +114,10 @@ const en = {
 
 const vi: typeof en = {
   ...en,
+  searchButton: 'Tìm kiếm',
+  outsourced: 'Gia công ngoài',
+  recordedQty: n => `Đã ghi nhận ${n} cái`,
+  remainingUnknown: 'Chưa xác định số lượng còn lại. Số đã ghi nhận không phải số lượng còn lại.',
   qtyShare: 'Tỷ lệ số lượng trên tổng số lượng của bốn nhóm tuổi tồn',
   titleMain: 'Phân tích tồn kho WIP', brandSub: 'Germton Group · Quản lý WIP', snapshot: 'Ngày dữ liệu',
   levels: [{ label: '≤ 14 ngày', legend: '0–14 ngày tồn WIP' }, { label: '15–21 ngày', legend: '15–21 ngày tồn WIP' }, { label: '22–28 ngày', legend: '22–28 ngày tồn WIP' }, { label: '29+ ngày', legend: 'Từ 29 ngày tồn WIP' }],
@@ -135,6 +143,10 @@ const vi: typeof en = {
 
 const zh: typeof en = {
   ...en,
+  searchButton: '搜索',
+  outsourced: '外协加工',
+  recordedQty: n => `已记录 ${n} 件`,
+  remainingUnknown: '剩余数量未知，已记录数量不等于剩余数量。',
   qtyShare: '占四个库龄组总数量的比例',
   titleMain: '在制品库存分析', brandSub: 'Germton Group · 在制品管理', snapshot: '数据日期',
   levels: [{ label: '≤ 14 天', legend: '在制品库龄 0–14 天' }, { label: '15–21 天', legend: '在制品库龄 15–21 天' }, { label: '22–28 天', legend: '在制品库龄 22–28 天' }, { label: '29+ 天', legend: '在制品库龄 29 天及以上' }],

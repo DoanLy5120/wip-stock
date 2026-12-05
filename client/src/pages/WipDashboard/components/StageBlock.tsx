@@ -4,6 +4,9 @@ import { Link, useNavigate } from "react-router-dom";
 import type { WipLot, WipStageSummary } from "@/types/api";
 import { dmy, money, num } from "@/constants/wip";
 import { T } from "@/constants/wipLabels";
+import { toast } from 'sonner';
+import { useSaveRemark } from '../hooks/useWipDashboard';
+import RemarkCell from './RemarkCell';
 
 
 interface StageBlockProps {
@@ -55,6 +58,13 @@ const StageBlock = ({
   onPage,
 }: StageBlockProps) => {
   const navigate = useNavigate();
+  const remarkMutation = useSaveRemark();
+  const saveRemark = (lot: WipLot, remark: string) => {
+    remarkMutation.mutate({ stockId: lot.stockId, wo: lot.wo!, process: lot.deptId, remark, user: 'LocalUser' }, {
+      onSuccess: () => toast.success(T.remarkSaved),
+      onError: () => toast.error(T.remarkError),
+    });
+  };
   const pages = Math.max(1, Math.ceil(lots.length / pageSize));
   const safePage = Math.min(page, pages);
   const from = (safePage - 1) * pageSize;
@@ -210,7 +220,10 @@ const StageBlock = ({
                 className="c-remark"
                 onClick={(event) => event.stopPropagation()}
               >
-                <span title={lot.remark ?? ''}>{lot.remark || '—'}</span>
+                {lot.wo && lot.deptId !== 'UNCLASSIFIED' ? (
+                  <RemarkCell value={lot.remark ?? ''} saving={remarkMutation.isPending}
+                    onSave={next => saveRemark(lot, next)} />
+                ) : <span>—</span>}
               </td>
               <td>
                 {lot.level !== null && lot.ageDays !== null ? (

@@ -1,4 +1,5 @@
-export const REPORT_FROM_DATE = '2026-11-15';
+// Include today and the preceding six calendar days.
+export const REPORT_DAYS = 7;
 
 // Escape data values at both SQL literal layers used by OPENQUERY.
 export const sqlLiteral = (value) => `'${String(value).replaceAll("'", "''")}'`;

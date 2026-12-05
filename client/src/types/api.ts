@@ -133,6 +133,8 @@ export type WipFlowKind =
   'issue' | 'done' | 'started' | 'now' | 'todo';
 
 export interface WipFlowNode {
+  isOutsourced?: boolean;
+  outsourcingCodes?: string[];
   key: string;
   kind: WipFlowKind;
   label: string;

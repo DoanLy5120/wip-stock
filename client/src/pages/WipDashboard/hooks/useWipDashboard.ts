@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { fetchWipLots, fetchWipSummary, saveRemark } from '@/api/wip';
+import type { WipLotsResponse } from '@/types/api';
 
 export const useWipSummary = (audit: boolean) =>
   useQuery({
@@ -31,11 +32,15 @@ export const useSaveRemark = () => {
 
     retry: false,
 
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['wip-lots'] }),
-        queryClient.invalidateQueries({ queryKey: ['wip-style'] }),
-      ]);
+    onSuccess: (saved) => {
+      queryClient.setQueriesData<WipLotsResponse>({ queryKey: ['wip-lots'] }, old => old ? {
+        ...old,
+        rows: old.rows.map(row => row.wo === saved.wo && row.deptId === saved.process
+          ? { ...row, remark: saved.remark, remarkBy: saved.remarkBy, remarkDate: saved.remarkDate }
+          : row),
+      } : old);
+      // Detail refreshes in the background; it must not delay save confirmation.
+      void queryClient.invalidateQueries({ queryKey: ['wip-style'] });
     },
   });
 };
