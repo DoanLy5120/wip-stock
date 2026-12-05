@@ -7,6 +7,7 @@ import { T } from "@/constants/wipLabels";
 import { toast } from 'sonner';
 import { useSaveRemark } from '../hooks/useWipDashboard';
 import RemarkCell from './RemarkCell';
+import StageIcon from './StageIcon';
 
 
 interface StageBlockProps {
@@ -89,9 +90,7 @@ const StageBlock = ({
   return (
     <section className="stage-block">
       <div className="stage-block-head">
-        <span className="sb-no" aria-hidden="true">
-          {String(stage.seq).padStart(2, "0")}
-        </span>
+        <StageIcon process={stage.id} />
         <h3>{stage.nameEn}</h3>
         <div className="sb-meta">
           <span className="sb-stat"><b>{num(styleCount)}</b> {T.styleUnit(styleCount)}</span>
@@ -195,7 +194,7 @@ const StageBlock = ({
               <td className="c-type">{lot.productType}</td>
               <td className="r qty">
                 {num(lot.qty)}
-                <em>{lot.unit === "pcs" ? T.pcs : lot.unit}</em>
+                <em>{lot.unit || '—'}</em>
               </td>
               <td className="date">{dmy(lot.stageStartDate)}</td>
               <td

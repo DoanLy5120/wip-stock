@@ -41,7 +41,7 @@ const StyleSummary = ({ lot, sittingIn, tone }: StyleSummaryProps) => (
         </span>
         <span className="sd-fact">
           <span>{T.woQty}</span>
-          <b>{num(lot.qty)} {T.pcs}</b>
+          <b>{num(lot.qty)} {lot.unit || '—'}</b>
         </span>
         <span className="sd-fact">
           <span>{T.moValue}</span>

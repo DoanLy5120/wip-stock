@@ -79,7 +79,7 @@ export interface WipLot {
   productType: string | null;
 
   qty: number;
-  unit: string;
+  unit: string | null;
   smv: number | null;
   stepNo: number | null;
   stepName: string | null;

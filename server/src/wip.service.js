@@ -220,6 +220,14 @@ SELECT d.mo_no, CAST(MIN(h.check_date) AS DATE) AS IssueDate
             WHERE h.sheet_type = 'WLAGI' AND h.check_date IS NOT NULL AND d.mo_no IN (${scope.local}) AND h.check_date < DATEADD(day, 1, @asOf)
             GROUP BY d.mo_no
 ),
+UnitData AS (
+    SELECT * FROM OPENQUERY([RDS], '
+      SELECT DISTINCT sheet_no AS MO, LTRIM(RTRIM(def02)) AS StyleT8,
+             NULLIF(LTRIM(RTRIM(unit_no)), '''') AS Unit
+      FROM erp_t8_GI.dbo.sfc_mo2
+      WHERE sheet_no IN (${scope.remote})
+    ')
+),
 WOData AS (
 SELECT * FROM OPENQUERY(IGARMENT, '
                 SELECT WrkOrderID, TRIM(ExtField07) AS MO, TRIM(WrkOrder) AS WrkOrder, TRIM(Style) AS Style,
@@ -289,7 +297,7 @@ ProcessData AS (
             )
 SELECT w.WrkOrderID AS stockId, m.mo_no AS mo, w.Style AS style, w.CustomerStyle AS customerStyle,
                    w.WrkOrder AS wo, w.PO AS po, w.Buyer AS buyer, w.ProductType AS productType,
-                   w.ItemCode AS itemCode, w.OrderQty AS qty, 'PCS' AS unit,
+                   w.ItemCode AS itemCode, w.OrderQty AS qty, u.Unit AS unit,
                    COALESCE(s.Process, 'UNCLASSIFIED') AS process, s.StageSMV AS smv,
                    b.StepNo AS stepNo, b.StepName AS stepName, b.StepSMV AS stepSMV,
                    CONVERT(char(10), i.IssueDate, 23) AS issueDate,
@@ -306,6 +314,15 @@ SELECT w.WrkOrderID AS stockId, m.mo_no AS mo, w.Style AS style, w.CustomerStyle
                         ELSE 0 END AS ageLevel
             FROM WIP_MO m
             LEFT JOIN WOData w ON m.mo_no COLLATE DATABASE_DEFAULT = w.MO COLLATE DATABASE_DEFAULT
+            OUTER APPLY (
+              SELECT TOP 1 CASE WHEN COUNT(DISTINCT d.Unit) = 1 THEN MAX(d.Unit) END AS Unit
+              FROM UnitData d
+              WHERE d.MO COLLATE DATABASE_DEFAULT = w.MO COLLATE DATABASE_DEFAULT
+                AND NULLIF(d.StyleT8, '') IS NOT NULL
+                AND LEFT(w.Style, LEN(d.StyleT8)) COLLATE DATABASE_DEFAULT = d.StyleT8 COLLATE DATABASE_DEFAULT
+              GROUP BY LEN(d.StyleT8)
+              ORDER BY LEN(d.StyleT8) DESC
+            ) u
             LEFT JOIN IssueData i ON m.mo_no = i.mo_no
             LEFT JOIN StageRanked s ON w.WrkOrder = s.WrkOrder AND s.rn = 1
             LEFT JOIN StepRanked b ON s.WrkOrder = b.WrkOrder AND s.Process = b.Process

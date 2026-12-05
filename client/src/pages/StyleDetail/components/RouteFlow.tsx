@@ -71,12 +71,13 @@ const formatQty = (qty: number) =>
   });
 
 interface FlowStepProps {
+  unit: string | null;
   node: WipFlowNode;
   index: number;
   next: WipFlowNode | undefined;
 }
 
-const FlowStep = ({ node, index, next }: FlowStepProps) => {
+const FlowStep = ({ node, index, next, unit }: FlowStepProps) => {
   const gapDays = next?.gapDays ?? null;
   const maxIdle = node.maxIdle ?? null;
   const remainingQty = node.remainingQty ?? null;
@@ -127,7 +128,7 @@ const FlowStep = ({ node, index, next }: FlowStepProps) => {
         {isInProgress && remainingQty !== null ? (
           <span className="fr-remaining">
             <BoxIcon />
-            {T.remaining(formatQty(remainingQty))}
+            {T.remaining(formatQty(remainingQty), unit || '—')}
           </span>
         ) : null}
       </div>
@@ -192,7 +193,7 @@ const FlowStep = ({ node, index, next }: FlowStepProps) => {
   );
 };
 
-const RouteFlow = ({ nodes }: { nodes: WipFlowNode[] }) => {
+const RouteFlow = ({ nodes, unit }: { nodes: WipFlowNode[]; unit: string | null }) => {
   return (
     <section className="sd-card sd-flow">
       <div className="fr-wrap">
@@ -204,6 +205,7 @@ const RouteFlow = ({ nodes }: { nodes: WipFlowNode[] }) => {
         >
           {nodes.map((node, index) => (
             <FlowStep
+              unit={unit}
               key={node.key}
               node={node}
               index={index}

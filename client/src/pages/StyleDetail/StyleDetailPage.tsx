@@ -29,7 +29,7 @@ const StyleDetailPage = () => {
 
   return (
     <div className="app">
-      <AppHeader />
+      <AppHeader updatedAt={detailQuery.dataUpdatedAt} />
 
       <main className="main">
         {detailQuery.isLoading ? <DetailSkeleton /> : null}
@@ -115,7 +115,7 @@ const StyleDetailPage = () => {
               sittingIn={data.sittingIn}
               tone={levelVars(data.lot.level)}
             />
-            <RouteFlow nodes={data.flow} />
+            <RouteFlow nodes={data.flow} unit={data.lot.unit} />
             <NplPanel sheet={data.npl} />
           </div>
         ) : null}

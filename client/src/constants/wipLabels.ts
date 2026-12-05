@@ -5,6 +5,9 @@ import { WIP_BLOCK_MIN_DAYS, WIP_REMARK_MAX } from '@/types/api';
  * Keep the wording identical to `source_package/creative/i18n.jsx` (en).
  */
 const en = {
+  dataUpdated: 'Data loaded',
+  exportExcel: 'Export Excel', exporting: 'Exporting…', exportError: 'Could not export Excel',
+  processFilter: 'Filter by process',
   searchButton: 'Search',
   outsourced: 'Outsourced',
   titleMain: 'WIP Stock Analysis',
@@ -39,7 +42,7 @@ const en = {
 
   cols: {
     style: 'Style',
-    po: 'PO',
+    po: 'Cust PO',
     buyer: 'Buyer',
     type: 'Product Type',
     qty: 'Qty',
@@ -102,7 +105,7 @@ const en = {
   woQty: 'WO quantity',
   moValue: 'MO WIP value',
   materialIssue: 'Material issue',
-  remaining: (n: string) => `${n} pcs left`,
+  remaining: (n: string, unit: string) => `${n} ${unit} left`,
   recordedQty: (n: string) => `${n} pcs recorded`,
   remainingUnknown: 'Remaining quantity is unknown. Recorded quantity is not the remaining quantity.',
   maxIdle: (n: number) => `Max idle: ${n}d`,
@@ -114,6 +117,9 @@ const en = {
 
 const vi: typeof en = {
   ...en,
+  dataUpdated: 'Cập nhật dữ liệu',
+  exportExcel: 'Xuất Excel', exporting: 'Đang xuất…', exportError: 'Không thể xuất Excel',
+  processFilter: 'Lọc theo công đoạn',
   searchButton: 'Tìm kiếm',
   outsourced: 'Gia công ngoài',
   recordedQty: n => `Đã ghi nhận ${n} cái`,
@@ -128,7 +134,7 @@ const vi: typeof en = {
   emptyTitle: 'Không có mã hàng phù hợp.', emptySearch: q => `Không tìm thấy “${q}”. Hãy thử mã hàng, PO hoặc WO khác.`,
   emptyBody: scope => `Chọn nhóm tuổi tồn khác hoặc bỏ bộ lọc để xem mã hàng trong ${scope}.`,
   loadError: 'Không tải được dữ liệu WIP.', retry: 'Thử lại',
-  cols: { style: 'Mã hàng', po: 'PO', buyer: 'Khách hàng', type: 'Loại sản phẩm', qty: 'Số lượng', start: 'Ngày bắt đầu', latest: 'Quẹt gần nhất', step: 'Bước nghẽn', idle: 'Ngày chưa quẹt', remark: 'Ghi chú', smv: 'SMV (phút)', alert: 'Tuổi tồn' },
+  cols: { style: 'Mã hàng', po: 'Cust PO', buyer: 'Khách hàng', type: 'Loại sản phẩm', qty: 'Số lượng', start: 'Ngày bắt đầu', latest: 'Quẹt gần nhất', step: 'Bước nghẽn', idle: 'Ngày chưa quẹt', remark: 'Ghi chú', smv: 'SMV (phút)', alert: 'Tuổi tồn' },
   idleHeadTip: 'Số ngày từ lần quẹt gần nhất đến ngày dữ liệu.', latestHeadTip: 'Ngày quẹt thẻ gần nhất tại công đoạn.', swipeTitle: 'Lần quẹt gần nhất tại công đoạn',
   dupTag: 'TRÙNG', ageHeadTip: 'Tuổi tồn = ngày dữ liệu − ngày phát liệu', ageCell: n => `${n} NGÀY`, ageTitle: (n, issue, asOf) => `Tuổi tồn = ${asOf} − ${issue} = ${n} ngày`,
   prevPage: 'Trang trước', nextPage: 'Trang sau', pageOfText: n => `/ ${n}`, total: 'Tổng:', rowsPerStage: 'Dòng / công đoạn', rowsAll: 'Tất cả', sdOpenTip: 'Xem chi tiết công đoạn của mã hàng',
@@ -143,6 +149,9 @@ const vi: typeof en = {
 
 const zh: typeof en = {
   ...en,
+  dataUpdated: '数据加载时间',
+  exportExcel: '导出 Excel', exporting: '正在导出…', exportError: '无法导出 Excel',
+  processFilter: '按工序筛选',
   searchButton: '搜索',
   outsourced: '外协加工',
   recordedQty: n => `已记录 ${n} 件`,
@@ -155,7 +164,7 @@ const zh: typeof en = {
   searchPlaceholder: '搜索款号、PO 或 WO…', searchAria: '按款号、PO 或 WO 搜索', searchClear: '清除搜索',
   emptyTitle: '没有符合条件的款式。', emptySearch: q => `未找到“${q}”，请尝试其他款号、PO 或 WO。`, emptyBody: scope => `请选择其他库龄或清除筛选以查看${scope}中的款式。`,
   loadError: '无法加载在制品数据。', retry: '重试',
-  cols: { style: '款号', po: 'PO', buyer: '客户', type: '产品类型', qty: '数量', start: '开始日期', latest: '最近刷卡日期', step: '瓶颈工步', idle: '未刷卡天数', remark: '备注', smv: 'SMV（分钟）', alert: '库龄' },
+  cols: { style: '款号', po: 'Cust PO', buyer: '客户', type: '产品类型', qty: '数量', start: '开始日期', latest: '最近刷卡日期', step: '瓶颈工步', idle: '未刷卡天数', remark: '备注', smv: 'SMV（分钟）', alert: '库龄' },
   idleHeadTip: '数据日期与该工序最近刷卡日期之差。', latestHeadTip: '该工序最近一次刷卡的日期。', swipeTitle: '该工序最近一次刷卡', dupTag: '重复', ageHeadTip: '库龄 = 数据日期 − 发料日期',
   ageCell: n => `${n} 天`, ageTitle: (n, issue, asOf) => `库龄 = ${asOf} − ${issue} = ${n} 天`, prevPage: '上一页', nextPage: '下一页', pageOfText: n => `/ ${n}`, total: '合计：', rowsPerStage: '每工序行数', rowsAll: '全部', sdOpenTip: '查看此款式的工序详情',
   remarkPlaceholder: '添加备注', remarkSaving: '保存中…', remarkError: '备注未保存',

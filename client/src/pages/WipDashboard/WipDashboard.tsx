@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { Download } from 'lucide-react';
+import { toast } from 'sonner';
 import { useSearchParams } from "react-router-dom";
 
 import type { WipLot } from "@/types/api";
@@ -6,10 +8,12 @@ import { LEVELS, money, num } from "@/constants/wip";
 import AppHeader from '@/components/AppHeader';
 import { T } from "@/constants/wipLabels";
 import { apiErrorMessage } from "@/utils/apiError";
+import { quantityTotals } from '@/utils/quantity';
 
 import AgeCards from "./components/AgeCards";
 import DashboardSkeleton from "./components/DashboardSkeleton";
 import StageBlock from "./components/StageBlock";
+import ProcessSelect from './components/ProcessSelect';
 import {
   useWipLots,
   useWipSummary,
@@ -57,14 +61,19 @@ const WipDashboard = () => {
       : null;
   const audit = params.get("audit") === "1";
   const query = params.get("q") ?? "";
+  const process = params.get('process') ?? '';
 
   const [draft, setDraft] = useState(query);
+  const [exporting, setExporting] = useState(false);
+  const [draftProcess, setDraftProcess] = useState(process);
   const [perStage, setPerStage] = useState(5);
   const [pages, setPages] = useState<Record<string, number>>({});
 
   useEffect(() => {
     setDraft(query);
   }, [query]);
+
+  useEffect(() => { setDraftProcess(process); }, [process]);
 
   const submitSearch = (event: React.FormEvent) => {
     event.preventDefault();
@@ -73,6 +82,8 @@ const WipDashboard = () => {
           const next = new URLSearchParams(prev);
           if (draft.trim()) next.set("q", draft.trim());
           else next.delete("q");
+          if (draftProcess) next.set('process', draftProcess);
+          else next.delete('process');
           return next;
         },
         { replace: true },
@@ -81,7 +92,7 @@ const WipDashboard = () => {
 
   useEffect(() => {
     setPages({});
-  }, [level, query, audit, perStage]);
+  }, [level, query, process, audit, perStage]);
 
   const summaryQuery = useWipSummary(audit);
   const lotsQuery = useWipLots({
@@ -103,6 +114,7 @@ const WipDashboard = () => {
     });
 
     return (summary?.stages ?? [])
+      .filter(stage => !process || stage.id === process)
       .filter((stage) => (byDept.get(stage.id)?.length ?? 0) > 0)
       .map((stage) => {
         const lots = (byDept.get(stage.id) ?? [])
@@ -115,7 +127,7 @@ const WipDashboard = () => {
           );
         return { stage, lots };
       });
-  }, [lotsQuery.data, summary]);
+  }, [lotsQuery.data, summary, process]);
 
   const rows = useMemo(
     () =>
@@ -165,9 +177,20 @@ const WipDashboard = () => {
   const isLoading = summaryQuery.isLoading || lotsQuery.isLoading;
   const isError = summaryQuery.isError || lotsQuery.isError;
 
+  const exportExcel = async () => {
+    setExporting(true);
+    try {
+      const { downloadWipExcel } = await import('@/utils/exportWip');
+      await downloadWipExcel(rows, asOf,
+        `${activeLabel}; ${process || T.sdBack}; ${query || '—'}; audit=${audit}`);
+    } catch {
+      toast.error(T.exportError);
+    } finally { setExporting(false); }
+  };
+
   return (
     <div className="app">
-      <AppHeader />
+      <AppHeader updatedAt={Math.min(summaryQuery.dataUpdatedAt, lotsQuery.dataUpdatedAt)} />
 
       <main className="main dashboard-main">
         {isLoading ? (
@@ -228,6 +251,7 @@ const WipDashboard = () => {
                   </div>
 
                   <form className="search-form" onSubmit={submitSearch} role="search">
+                  <ProcessSelect value={draftProcess} stages={summary?.stages ?? []} onChange={setDraftProcess} />
                   <div className={`search${query ? " is-filled" : ""}`}>
                     <span className="search-ico" aria-hidden="true">
                       <SearchIcon />
@@ -259,6 +283,11 @@ const WipDashboard = () => {
                   </form>
 
                   <div className="detail-head-right">
+                    <button type="button" className="export-excel" onClick={exportExcel}
+                      disabled={exporting || lotsQuery.isFetching || rows.length === 0}>
+                      <Download size={14} aria-hidden="true" />
+                      {exporting ? T.exporting : T.exportExcel}
+                    </button>
                     {level !== null ? (
                       <button
                         type="button"
@@ -326,7 +355,7 @@ const WipDashboard = () => {
                     <span className="total-main">
                       {T.stagesCount(groups.length, totalStages)} ·{" "}
                       {rowsStyleCount} {T.styleUnit(rowsStyleCount)} ·{" "}
-                      {num(rowsQty)} {T.pcs}
+                      {quantityTotals(rows)}
                       {rowsUsd !== null ? ` · ${money(rowsUsd)}` : ""}
                     </span>
                     <label className="total-size">
