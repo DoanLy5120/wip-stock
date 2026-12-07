@@ -288,15 +288,6 @@ const WipDashboard = () => {
                       <Download size={14} aria-hidden="true" />
                       {exporting ? T.exporting : T.exportExcel}
                     </button>
-                    {level !== null ? (
-                      <button
-                        type="button"
-                        className="scope-reset"
-                        onClick={() => setLevel(null)}
-                      >
-                        {T.clearScope}
-                      </button>
-                    ) : null}
                   </div>
                 </div>
 

@@ -854,7 +854,11 @@ function buildFlow(current, timeline, history = [], asOf) {
     });
   });
 
-  // gapDays is supplied by bi_wip_data.gap; do not recalculate from IGM dates.
+  // Connections follow the displayed first-swipe order, which can differ from
+  // the routing order used by bi_wip_data.gap. Calculate only in memory.
+  for (let i = 1; i < nodes.length; i++) {
+    nodes[i].gapDays = dayDiff(nodes[i - 1].lastSwipeDate ?? nodes[i - 1].date, nodes[i].firstSwipeDate);
+  }
 
   return nodes;
 }

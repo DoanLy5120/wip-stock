@@ -71,13 +71,14 @@ const formatQty = (qty: number) =>
   });
 
 interface FlowStepProps {
+  issueActive: boolean;
   unit: string | null;
   node: WipFlowNode;
   index: number;
   next: WipFlowNode | undefined;
 }
 
-const FlowStep = ({ node, index, next, unit }: FlowStepProps) => {
+const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
   const gapDays = next?.gapDays ?? null;
   const maxIdle = node.maxIdle ?? null;
   const remainingQty = node.remainingQty ?? null;
@@ -90,7 +91,7 @@ const FlowStep = ({ node, index, next, unit }: FlowStepProps) => {
     node.completedQty >= (node.inputQty ?? 0) &&
     remainingQty === 0
   ));
-  const visualKind = isIssue ? "issue" : isDone ? "done" : node.kind;
+  const visualKind = isIssue ? (issueActive ? 'now' : 'issue') : isDone ? "done" : node.kind;
   const isInProgress = !isDone && !isIssue && (node.kind === 'now' || node.kind === 'started');
 
   const hasRemaining =
@@ -194,6 +195,7 @@ const FlowStep = ({ node, index, next, unit }: FlowStepProps) => {
 };
 
 const RouteFlow = ({ nodes, unit }: { nodes: WipFlowNode[]; unit: string | null }) => {
+  const issueActive = !nodes.some(node => node.kind !== 'issue' && (node.firstSwipeDate || node.lastSwipeDate));
   return (
     <section className="sd-card sd-flow">
       <div className="fr-wrap">
@@ -205,6 +207,7 @@ const RouteFlow = ({ nodes, unit }: { nodes: WipFlowNode[]; unit: string | null 
         >
           {nodes.map((node, index) => (
             <FlowStep
+              issueActive={issueActive && node.kind === 'issue' && Boolean(node.date)}
               unit={unit}
               key={node.key}
               node={node}
