@@ -125,18 +125,19 @@ const StageBlock = ({
 
       <table className="dept">
         <colgroup>
-          <col style={{ width: "17%" }} />
+          <col style={{ width: "16%" }} />
           <col style={{ width: "7%" }} />
           <col style={{ width: "7%" }} />
-          <col style={{ width: "8%" }} />
+          <col style={{ width: "7%" }} />
+          <col style={{ width: "6%" }} />
           <col style={{ width: "7%" }} />
           <col style={{ width: "7%" }} />
           <col style={{ width: "7%" }} />
           <col style={{ width: "10%" }} />
-          <col style={{ width: "6%" }} />
           <col style={{ width: "5%" }} />
-          <col style={{ width: "12%" }} />
-          <col style={{ width: "7%" }} />
+          <col style={{ width: "4%" }} />
+          <col style={{ width: "11%" }} />
+          <col style={{ width: "6%" }} />
         </colgroup>
         <thead>
           <tr>
@@ -144,6 +145,7 @@ const StageBlock = ({
             <th>{T.cols.po}</th>
             <th>{T.cols.buyer}</th>
             <th>{T.cols.type}</th>
+            <th>CRD</th>
             <th className="r">{T.cols.qty}</th>
             <th>{T.cols.start}</th>
             <th className="sd-th-swipe" title={T.latestHeadTip}>
@@ -191,7 +193,8 @@ const StageBlock = ({
               </td>
               <td className="po">{lot.po ?? "—"}</td>
               <td>{lot.buyer ?? "—"}</td>
-              <td className="c-type">{lot.productType}</td>
+              <td className="c-type">{lot.productType || '—'}</td>
+              <td className="date">{dmy(lot.crd)}</td>
               <td className="r qty">
                 {num(lot.qty)}
                 <em>{lot.unit || '—'}</em>

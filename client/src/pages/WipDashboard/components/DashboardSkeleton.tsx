@@ -37,6 +37,7 @@ const DashboardSkeleton = () => (
                       <th>{T.cols.po}</th>
                       <th>{T.cols.buyer}</th>
                       <th>{T.cols.type}</th>
+                      <th>CRD</th>
                       <th className="r">{T.cols.qty}</th>
                       <th>{T.cols.start}</th>
                       <th>{T.cols.latest}</th>
@@ -54,6 +55,7 @@ const DashboardSkeleton = () => (
                         <td><Skeleton style={{ height: 12, width: 64 }} /></td>
                         <td><Skeleton style={{ height: 12, width: 64 }} /></td>
                         <td><Skeleton style={{ height: 12, width: 64 }} /></td>
+                        <td><Skeleton style={{ height: 12, width: 48 }} /></td>
                         <td><Skeleton style={{ marginLeft: 'auto', height: 12, width: 48 }} /></td>
                         <td><Skeleton style={{ height: 12, width: 48 }} /></td>
                         <td><Skeleton style={{ height: 12, width: 48 }} /></td>

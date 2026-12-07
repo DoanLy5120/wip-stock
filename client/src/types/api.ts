@@ -90,6 +90,7 @@ export interface WipLot {
   lastSwipeDate: string | null;
   lastestDate: string | null;
   shipDate: string | null;
+  crd: string | null;
 
   ageDays: number | null;
   idleDays: number | null;
@@ -133,6 +134,7 @@ export type WipFlowKind =
   'issue' | 'done' | 'started' | 'now' | 'todo';
 
 export interface WipFlowNode {
+  processDone?: boolean;
   isOutsourced?: boolean;
   outsourcingCodes?: string[];
   key: string;

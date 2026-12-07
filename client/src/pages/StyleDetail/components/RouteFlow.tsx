@@ -83,13 +83,13 @@ const FlowStep = ({ node, index, next, unit }: FlowStepProps) => {
   const remainingQty = node.remainingQty ?? null;
 
   const isIssue = node.kind === "issue";
-  const isDone = node.kind === "done" || (
+  const isDone = node.processDone ?? (node.kind === "done" || (
     !isIssue &&
     (node.inputQty ?? 0) > 0 &&
     node.completedQty != null &&
     node.completedQty >= (node.inputQty ?? 0) &&
     remainingQty === 0
-  );
+  ));
   const visualKind = isIssue ? "issue" : isDone ? "done" : node.kind;
   const isInProgress = !isDone && !isIssue && (node.kind === 'now' || node.kind === 'started');
 
@@ -133,9 +133,9 @@ const FlowStep = ({ node, index, next, unit }: FlowStepProps) => {
         ) : null}
       </div>
 
-      {/* Gap between consecutive process start dates */}
+      {/* Negative source gaps are presented as parallel activity. */}
       {next && gapDays !== null ? (
-        <span className="fr-gap">{gapDays}d</span>
+        <span className="fr-gap">{gapDays < 0 ? T.parallelProcesses : `${gapDays}d`}</span>
       ) : null}
 
       {/* Process node */}

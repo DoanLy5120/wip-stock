@@ -1,5 +1,9 @@
 import { getPool, sql } from "./db.js";
-import { REPORT_DAYS, moScope, openQueryLiteral } from "./report-scope.js";
+import { openQueryLiteral } from "./report-scope.js";
+// Legacy IGM rollback: restore this import and uncomment the two legacy sections;
+// remove the loadOverviewData/getTimelineData aliases from the snapshot import.
+// import { REPORT_DAYS, moScope } from './report-scope.js';
+import { loadSnapshotOverview as loadOverviewData, loadSnapshotTimeline as getTimelineData, snapshotProcess } from "./wip-snapshot.service.js";
 
 export const WIP_LEVEL_KEYS = ["green", "yellow", "orange", "red"];
 export const WIP_BLOCK_MIN_DAYS = 2;
@@ -117,6 +121,7 @@ const toLot = (row) => ({
   lastSwipeDate: row.lastSwipeDate,
   lastestDate: row.lastSwipeDate,
   shipDate: row.shipDate,
+  crd: row.crd ?? null,
 
   ageDays: nullableNumber(row.ageDays),
   idleDays: nullableNumber(row.idleDays),
@@ -130,6 +135,10 @@ const toLot = (row) => ({
   outputQty: nullableNumber(row.outputQty),
   pendingQty: nullableNumber(row.pendingQty),
   stepPendingQty: nullableNumber(row.stepPendingQty),
+  status: row.status ?? null,
+  isCurrent: row.isCurrent ?? false,
+  processDone: row.processDone ?? false,
+  syncedAt: row.syncedAt ?? null,
 
   isDuplicate: false,
   remark: row.remark ?? null,
@@ -171,177 +180,186 @@ async function getOverviewData(asOf) {
   return entry.promise;
 }
 
-async function loadOverviewData(asOf) {
-  const pool = await getPool();
-  // Scope by the actual first material issue, keeping full scan history.
-  const eligible = await pool.request()
-    .input('asOf', sql.Date, asOf)
-    .input('days', sql.Int, REPORT_DAYS)
-    .query(`
-      SELECT d.mo_no
-      FROM [RDS].erp_t8_GI.dbo.scm_out2 d
-      JOIN [RDS].erp_t8_GI.dbo.scm_out1 h ON h.sheet_no = d.sheet_no
-      WHERE h.sheet_type = 'WLAGI' AND h.check_date IS NOT NULL
-        AND EXISTS (SELECT 1 FROM [RDS].erp_t8_GI.dbo.sfc_mo_ctrl_WIP_IT w WHERE w.mo_no = d.mo_no)
-      GROUP BY d.mo_no
-      HAVING MIN(h.check_date) >= DATEADD(day, 1 - @days, @asOf)
-        AND MIN(h.check_date) < DATEADD(day, 1, @asOf)
-    `);
-  const mos = eligible.recordset.map(row => row.mo_no).filter(Boolean);
-  const rows = [];
-  // Keep each remote OPENQUERY bounded to a small set of manufacturing orders.
-  for (let offset = 0; offset < mos.length; offset += 100) {
-    rows.push(...await getOverviewBatch(asOf, mos.slice(offset, offset + 100)));
-  }
-  return rows.sort((a, b) => (b.ageDays ?? -1) - (a.ageDays ?? -1) || (b.idleDays ?? -1) - (a.idleDays ?? -1));
-}
-
-async function getOverviewBatch(asOf, mos) {
-  const scope = moScope(mos);
-  const pool = await getPool();
-
-  const result = await pool.request().input("asOf", sql.Date, asOf).query(`
-      ;WITH WIP_MO AS (
-SELECT mo_no, SUM(end_usd) AS WIPValue
-            FROM (
-                SELECT mo_no, goods_type_desc, goods_no, goods_name, effect_no, unit_no, goods_no_cip,
-                       SUM(end_qty) AS end_qty, SUM(end_usd) AS end_usd
-                FROM [RDS].erp_t8_GI.dbo.sfc_mo_ctrl_WIP_IT
-                WHERE mo_no IN (${scope.local})
-                GROUP BY mo_no, goods_type_desc, goods_no, goods_name, effect_no, unit_no, goods_no_cip
-                HAVING SUM(end_qty) > 0 AND SUM(end_usd) > 0
-            ) d
-            GROUP BY mo_no
-),
-IssueData AS (
-SELECT d.mo_no, CAST(MIN(h.check_date) AS DATE) AS IssueDate
-            FROM [RDS].erp_t8_GI.dbo.scm_out2 d
-            JOIN [RDS].erp_t8_GI.dbo.scm_out1 h ON h.sheet_no = d.sheet_no
-            WHERE h.sheet_type = 'WLAGI' AND h.check_date IS NOT NULL AND d.mo_no IN (${scope.local}) AND h.check_date < DATEADD(day, 1, @asOf)
-            GROUP BY d.mo_no
-),
-UnitData AS (
-    SELECT * FROM OPENQUERY([RDS], '
-      SELECT DISTINCT sheet_no AS MO, LTRIM(RTRIM(def02)) AS StyleT8,
-             NULLIF(LTRIM(RTRIM(unit_no)), '''') AS Unit
-      FROM erp_t8_GI.dbo.sfc_mo2
-      WHERE sheet_no IN (${scope.remote})
-    ')
-),
-WOData AS (
-SELECT * FROM OPENQUERY(IGARMENT, '
-                SELECT WrkOrderID, TRIM(ExtField07) AS MO, TRIM(WrkOrder) AS WrkOrder, TRIM(Style) AS Style,
-                       TRIM(ExtField10) AS CustomerStyle, OrderNo AS PO, Buyer, ExtField01 AS ProductType,
-                       ExtField09 AS ItemCode, Qty AS OrderQty, ShipDate
-                FROM pywrkord
-                WHERE ExtField07 IN (${scope.remote})
-            ')
-),
-RoutingData AS (
-SELECT * FROM OPENQUERY(IGARMENT, '
-                SELECT TRIM(WrkOrder) AS WrkOrder, TRIM(Process) AS Process, StepNo, NextStep,
-                       Description AS StepName, FirstStep, LastStep, StepTime AS SMV
-                FROM pywrkstp
-                WHERE WrkOrder IN (SELECT WrkOrder FROM pywrkord WHERE ExtField07 IN (${scope.remote}))
-            ')
-),
-ScanData AS (
-SELECT TRIM(WrkOrder) AS WrkOrder, StepNo,
-                   CAST(MIN(RegDate) AS DATE) AS FirstDate, CAST(MAX(RegDate) AS DATE) AS LastDate,
-                   SUM(Qty) AS ScanQty
-            FROM OPENQUERY(IGARMENT, '
-                SELECT WrkOrder, StepNo, RegDate, Qty
-                FROM pyregsum
-                WHERE WrkOrder IN (SELECT WrkOrder FROM pywrkord WHERE ExtField07 IN (${scope.remote}))
-            ')
-            GROUP BY TRIM(WrkOrder), StepNo
-),
-StepData AS (
-SELECT w.WrkOrderID, w.MO, w.WrkOrder, w.Style, w.CustomerStyle, w.PO, w.Buyer,
-                   w.ProductType, w.ItemCode, w.OrderQty, w.ShipDate,
-                   s.Process, s.StepNo, s.NextStep, s.StepName, s.FirstStep, s.LastStep, s.SMV,
-                   r.FirstDate, r.LastDate, ISNULL(r.ScanQty, 0) AS ScanQty
-            FROM WOData w
-            LEFT JOIN RoutingData s ON w.WrkOrder COLLATE DATABASE_DEFAULT = s.WrkOrder COLLATE DATABASE_DEFAULT
-            LEFT JOIN ScanData r ON s.WrkOrder COLLATE DATABASE_DEFAULT = r.WrkOrder COLLATE DATABASE_DEFAULT
-                AND s.StepNo = r.StepNo
-),
-ProcessData AS (
-                SELECT WrkOrder, Process, OrderQty, MIN(FirstDate) AS FirstDate, MAX(LastDate) AS LastDate,
-                       SUM(SMV) AS StageSMV,
-                       SUM(CASE WHEN FirstStep = 1 THEN ScanQty ELSE 0 END) AS InputQty,
-                       SUM(CASE WHEN LastStep = 1 THEN ScanQty ELSE 0 END) AS OutputQty,
-                       SUM(CASE WHEN FirstStep = 1 THEN 1 ELSE 0 END) AS FirstStepCount,
-                       SUM(CASE WHEN LastStep = 1 THEN 1 ELSE 0 END) AS LastStepCount
-                FROM StepData
-                WHERE Process IS NOT NULL
-                GROUP BY WrkOrder, Process, OrderQty
-            ),
-            StageRanked AS (
-                SELECT *, InputQty - OutputQty AS PendingQty, DATEDIFF(day, LastDate, @asOf) AS IdleDays,
-                       ROW_NUMBER() OVER (PARTITION BY WrkOrder ORDER BY InputQty - OutputQty DESC,
-                           DATEDIFF(day, LastDate, @asOf) DESC, FirstDate, Process) AS rn
-                FROM ProcessData
-                WHERE FirstDate IS NOT NULL AND FirstStepCount = 1 AND LastStepCount = 1
-                  AND OrderQty > 0 AND OutputQty < OrderQty AND InputQty > OutputQty
-                  AND Process NOT LIKE 'WAREHOUSE%'
-            ),
-            StepRanked AS (
-                SELECT c.WrkOrder, c.Process, c.StepNo, c.StepName, c.SMV AS StepSMV,
-                       p.ScanQty - c.ScanQty AS StepPendingQty,
-                       ROW_NUMBER() OVER (PARTITION BY c.WrkOrder, c.Process ORDER BY p.ScanQty - c.ScanQty DESC,
-                           DATEDIFF(day, c.LastDate, @asOf) DESC, c.StepNo) AS rn
-                FROM StepData c
-                JOIN StepData p ON p.WrkOrder = c.WrkOrder AND p.Process = c.Process AND p.NextStep = c.StepNo
-                WHERE p.ScanQty > c.ScanQty
-            )
-SELECT w.WrkOrderID AS stockId, m.mo_no AS mo, w.Style AS style, w.CustomerStyle AS customerStyle,
-                   w.WrkOrder AS wo, w.PO AS po, w.Buyer AS buyer, w.ProductType AS productType,
-                   w.ItemCode AS itemCode, w.OrderQty AS qty, u.Unit AS unit,
-                   COALESCE(s.Process, 'UNCLASSIFIED') AS process, s.StageSMV AS smv,
-                   b.StepNo AS stepNo, b.StepName AS stepName, b.StepSMV AS stepSMV,
-                   CONVERT(char(10), i.IssueDate, 23) AS issueDate,
-                   CONVERT(char(10), CASE WHEN s.Process IN ('CUT','CUT#CUT') THEN i.IssueDate ELSE s.FirstDate END, 23) AS stageStartDate,
-                   CONVERT(char(10), s.LastDate, 23) AS lastSwipeDate, CONVERT(char(10), w.ShipDate, 23) AS shipDate,
-                   DATEDIFF(day, i.IssueDate, @asOf) AS ageDays, s.IdleDays AS idleDays,
-                   s.InputQty AS inputQty, s.OutputQty AS outputQty, s.PendingQty AS pendingQty,
-                   b.StepPendingQty AS stepPendingQty, m.WIPValue AS moWipValue,
-                   h.remark AS remark, h.created_at AS remarkDate, h.created_by AS remarkBy,
-                   CASE WHEN i.IssueDate IS NULL OR i.IssueDate > @asOf THEN NULL
-                        WHEN DATEDIFF(day, i.IssueDate, @asOf) >= 29 THEN 3
-                        WHEN DATEDIFF(day, i.IssueDate, @asOf) >= 22 THEN 2
-                        WHEN DATEDIFF(day, i.IssueDate, @asOf) >= 15 THEN 1
-                        ELSE 0 END AS ageLevel
-            FROM WIP_MO m
-            LEFT JOIN WOData w ON m.mo_no COLLATE DATABASE_DEFAULT = w.MO COLLATE DATABASE_DEFAULT
-            OUTER APPLY (
-              SELECT TOP 1 CASE WHEN COUNT(DISTINCT d.Unit) = 1 THEN MAX(d.Unit) END AS Unit
-              FROM UnitData d
-              WHERE d.MO COLLATE DATABASE_DEFAULT = w.MO COLLATE DATABASE_DEFAULT
-                AND NULLIF(d.StyleT8, '') IS NOT NULL
-                AND LEFT(w.Style, LEN(d.StyleT8)) COLLATE DATABASE_DEFAULT = d.StyleT8 COLLATE DATABASE_DEFAULT
-              GROUP BY LEN(d.StyleT8)
-              ORDER BY LEN(d.StyleT8) DESC
-            ) u
-            LEFT JOIN IssueData i ON m.mo_no = i.mo_no
-            LEFT JOIN StageRanked s ON w.WrkOrder = s.WrkOrder AND s.rn = 1
-            LEFT JOIN StepRanked b ON s.WrkOrder = b.WrkOrder AND s.Process = b.Process
-                 AND b.rn = 1 AND s.IdleDays > 2 AND s.PendingQty > 0
-            OUTER APPLY (
-                SELECT TOP 1 h.remark, h.created_at, h.created_by
-                FROM dbo.bi_wip_bottleneck_history h
-                WHERE h.wrk_order = w.WrkOrder COLLATE DATABASE_DEFAULT
-                  AND h.process = s.Process COLLATE DATABASE_DEFAULT
-                  AND h.last_swipe_date = s.LastDate AND h.resolved_date IS NULL
-                  AND s.IdleDays > 2 AND s.PendingQty > 0
-                ORDER BY h.created_at DESC, h.id DESC
-            ) h
-            ORDER BY ageDays DESC, idleDays DESC;
-`);
-
-  return result.recordset;
-}
-
+// LEGACY IGM SOURCE ? retained for manual rollback; not executed.
+// async function loadOverviewData(asOf) {
+//   const pool = await getPool();
+//   // Scope by the actual first material issue, keeping full scan history.
+//   const eligible = await pool.request()
+//     .input('asOf', sql.Date, asOf)
+//     .input('days', sql.Int, REPORT_DAYS)
+//     .query(`
+//       SELECT d.mo_no
+//       FROM [RDS].erp_t8_GI.dbo.scm_out2 d
+//       JOIN [RDS].erp_t8_GI.dbo.scm_out1 h ON h.sheet_no = d.sheet_no
+//       WHERE h.sheet_type = 'WLAGI' AND h.check_date IS NOT NULL
+//         AND EXISTS (SELECT 1 FROM [RDS].erp_t8_GI.dbo.sfc_mo_ctrl_WIP_IT w WHERE w.mo_no = d.mo_no)
+//       GROUP BY d.mo_no
+//       HAVING MIN(h.check_date) >= DATEADD(day, 1 - @days, @asOf)
+//         AND MIN(h.check_date) < DATEADD(day, 1, @asOf)
+//     `);
+//   const mos = eligible.recordset.map(row => row.mo_no).filter(Boolean);
+//   const rows = [];
+//   // Keep each remote OPENQUERY bounded to a small set of manufacturing orders.
+//   for (let offset = 0; offset < mos.length; offset += 100) {
+//     rows.push(...await getOverviewBatch(asOf, mos.slice(offset, offset + 100)));
+//   }
+//   return rows.sort((a, b) => (b.ageDays ?? -1) - (a.ageDays ?? -1) || (b.idleDays ?? -1) - (a.idleDays ?? -1));
+// }
+//
+// async function getOverviewBatch(asOf, mos) {
+//   const scope = moScope(mos);
+//   const pool = await getPool();
+//
+//   const result = await pool.request().input("asOf", sql.Date, asOf).query(`
+//       ;WITH WIP_MO AS (
+// SELECT mo_no, SUM(end_usd) AS WIPValue
+//             FROM (
+//                 SELECT mo_no, goods_type_desc, goods_no, goods_name, effect_no, unit_no, goods_no_cip,
+//                        SUM(end_qty) AS end_qty, SUM(end_usd) AS end_usd
+//                 FROM [RDS].erp_t8_GI.dbo.sfc_mo_ctrl_WIP_IT
+//                 WHERE mo_no IN (${scope.local})
+//                 GROUP BY mo_no, goods_type_desc, goods_no, goods_name, effect_no, unit_no, goods_no_cip
+//                 HAVING SUM(end_qty) > 0 AND SUM(end_usd) > 0
+//             ) d
+//             GROUP BY mo_no
+// ),
+// IssueData AS (
+// SELECT d.mo_no, CAST(MIN(h.check_date) AS DATE) AS IssueDate
+//             FROM [RDS].erp_t8_GI.dbo.scm_out2 d
+//             JOIN [RDS].erp_t8_GI.dbo.scm_out1 h ON h.sheet_no = d.sheet_no
+//             WHERE h.sheet_type = 'WLAGI' AND h.check_date IS NOT NULL AND d.mo_no IN (${scope.local}) AND h.check_date < DATEADD(day, 1, @asOf)
+//             GROUP BY d.mo_no
+// ),
+// UnitData AS (
+//     SELECT * FROM OPENQUERY([RDS], '
+//       SELECT DISTINCT sheet_no AS MO, LTRIM(RTRIM(def02)) AS StyleT8,
+//              NULLIF(LTRIM(RTRIM(unit_no)), '''') AS Unit
+//       FROM erp_t8_GI.dbo.sfc_mo2
+//       WHERE sheet_no IN (${scope.remote})
+//     ')
+// ),
+// WOData AS (
+// SELECT * FROM OPENQUERY(IGARMENT, '
+//                 SELECT WrkOrderID, TRIM(ExtField07) AS MO, TRIM(WrkOrder) AS WrkOrder, TRIM(Style) AS Style,
+//                        TRIM(ExtField10) AS CustomerStyle, OrderNo AS PO, Buyer, ExtField01 AS ProductType,
+//                        ExtField09 AS ItemCode, Qty AS OrderQty, ShipDate
+//                 FROM pywrkord
+//                 WHERE ExtField07 IN (${scope.remote})
+//             ')
+// ),
+// RoutingData AS (
+// SELECT * FROM OPENQUERY(IGARMENT, '
+//                 SELECT TRIM(WrkOrder) AS WrkOrder, TRIM(Process) AS Process, StepNo, NextStep,
+//                        Description AS StepName, FirstStep, LastStep, StepTime AS SMV
+//                 FROM pywrkstp
+//                 WHERE WrkOrder IN (SELECT WrkOrder FROM pywrkord WHERE ExtField07 IN (${scope.remote}))
+//             ')
+// ),
+// ScanData AS (
+// SELECT TRIM(WrkOrder) AS WrkOrder, StepNo,
+//                    CAST(MIN(RegDate) AS DATE) AS FirstDate, CAST(MAX(RegDate) AS DATE) AS LastDate,
+//                    SUM(Qty) AS ScanQty
+//             FROM OPENQUERY(IGARMENT, '
+//                 SELECT WrkOrder, StepNo, RegDate, Qty
+//                 FROM pyregsum
+//                 WHERE WrkOrder IN (SELECT WrkOrder FROM pywrkord WHERE ExtField07 IN (${scope.remote}))
+//             ')
+//             GROUP BY TRIM(WrkOrder), StepNo
+// ),
+// StepData AS (
+// SELECT w.WrkOrderID, w.MO, w.WrkOrder, w.Style, w.CustomerStyle, w.PO, w.Buyer,
+//                    w.ProductType, w.ItemCode, w.OrderQty, w.ShipDate,
+//                    s.Process, s.StepNo, s.NextStep, s.StepName, s.FirstStep, s.LastStep, s.SMV,
+//                    r.FirstDate, r.LastDate, ISNULL(r.ScanQty, 0) AS ScanQty
+//             FROM WOData w
+//             LEFT JOIN RoutingData s ON w.WrkOrder COLLATE DATABASE_DEFAULT = s.WrkOrder COLLATE DATABASE_DEFAULT
+//             LEFT JOIN ScanData r ON s.WrkOrder COLLATE DATABASE_DEFAULT = r.WrkOrder COLLATE DATABASE_DEFAULT
+//                 AND s.StepNo = r.StepNo
+// ),
+// ProcessData AS (
+//                 SELECT WrkOrder, Process, OrderQty, MIN(FirstDate) AS FirstDate, MAX(LastDate) AS LastDate,
+//                        SUM(SMV) AS StageSMV,
+//                        SUM(CASE WHEN FirstStep = 1 THEN ScanQty ELSE 0 END) AS InputQty,
+//                        SUM(CASE WHEN LastStep = 1 THEN ScanQty ELSE 0 END) AS OutputQty,
+//                        SUM(CASE WHEN FirstStep = 1 THEN 1 ELSE 0 END) AS FirstStepCount,
+//                        SUM(CASE WHEN LastStep = 1 THEN 1 ELSE 0 END) AS LastStepCount
+//                 FROM StepData
+//                 WHERE Process IS NOT NULL
+//                 GROUP BY WrkOrder, Process, OrderQty
+//             ),
+//             StageRanked AS (
+//                 SELECT *, InputQty - OutputQty AS PendingQty, DATEDIFF(day, LastDate, @asOf) AS IdleDays,
+//                        ROW_NUMBER() OVER (PARTITION BY WrkOrder ORDER BY InputQty - OutputQty DESC,
+//                            DATEDIFF(day, LastDate, @asOf) DESC, FirstDate, Process) AS rn
+//                 FROM ProcessData
+//                 WHERE FirstDate IS NOT NULL AND FirstStepCount = 1 AND LastStepCount = 1
+//                   AND OrderQty > 0 AND OutputQty < OrderQty AND InputQty > OutputQty
+//                   AND Process NOT LIKE 'WAREHOUSE%'
+//             ),
+//             StepRanked AS (
+//                 SELECT c.WrkOrder, c.Process, c.StepNo, c.StepName, c.SMV AS StepSMV,
+//                        p.ScanQty - c.ScanQty AS StepPendingQty,
+//                        ROW_NUMBER() OVER (PARTITION BY c.WrkOrder, c.Process ORDER BY p.ScanQty - c.ScanQty DESC,
+//                            DATEDIFF(day, c.LastDate, @asOf) DESC, c.StepNo) AS rn
+//                 FROM StepData c
+//                 JOIN StepData p ON p.WrkOrder = c.WrkOrder AND p.Process = c.Process AND p.NextStep = c.StepNo
+//                 WHERE p.ScanQty > c.ScanQty
+//             )
+// SELECT w.WrkOrderID AS stockId, m.mo_no AS mo, w.Style AS style, w.CustomerStyle AS customerStyle,
+//                    w.WrkOrder AS wo, w.PO AS po, w.Buyer AS buyer, w.ProductType AS productType,
+//                    w.ItemCode AS itemCode, w.OrderQty AS qty,
+//                    CASE WHEN mu.UnitCount = 1 THEN mu.Unit ELSE u.Unit END AS unit,
+//                    COALESCE(s.Process, 'UNCLASSIFIED') AS process, s.StageSMV AS smv,
+//                    b.StepNo AS stepNo, b.StepName AS stepName, b.StepSMV AS stepSMV,
+//                    CONVERT(char(10), i.IssueDate, 23) AS issueDate,
+//                    CONVERT(char(10), CASE WHEN s.Process IN ('CUT','CUT#CUT') THEN i.IssueDate ELSE s.FirstDate END, 23) AS stageStartDate,
+//                    CONVERT(char(10), s.LastDate, 23) AS lastSwipeDate, CONVERT(char(10), w.ShipDate, 23) AS shipDate,
+//                    DATEDIFF(day, i.IssueDate, @asOf) AS ageDays, s.IdleDays AS idleDays,
+//                    s.InputQty AS inputQty, s.OutputQty AS outputQty, s.PendingQty AS pendingQty,
+//                    b.StepPendingQty AS stepPendingQty, m.WIPValue AS moWipValue,
+//                    h.remark AS remark, h.created_at AS remarkDate, h.created_by AS remarkBy,
+//                    CASE WHEN i.IssueDate IS NULL OR i.IssueDate > @asOf THEN NULL
+//                         WHEN DATEDIFF(day, i.IssueDate, @asOf) >= 29 THEN 3
+//                         WHEN DATEDIFF(day, i.IssueDate, @asOf) >= 22 THEN 2
+//                         WHEN DATEDIFF(day, i.IssueDate, @asOf) >= 15 THEN 1
+//                         ELSE 0 END AS ageLevel
+//             FROM WIP_MO m
+//             LEFT JOIN WOData w ON m.mo_no COLLATE DATABASE_DEFAULT = w.MO COLLATE DATABASE_DEFAULT
+//             OUTER APPLY (
+//               SELECT COUNT(DISTINCT d.Unit) AS UnitCount, MAX(d.Unit) AS Unit
+//               FROM UnitData d
+//               WHERE d.MO COLLATE DATABASE_DEFAULT = w.MO COLLATE DATABASE_DEFAULT
+//             ) mu
+//             OUTER APPLY (
+//               SELECT TOP 1 CASE WHEN COUNT(DISTINCT d.Unit) = 1 THEN MAX(d.Unit) END AS Unit
+//               FROM UnitData d
+//               WHERE d.MO COLLATE DATABASE_DEFAULT = w.MO COLLATE DATABASE_DEFAULT
+//                 AND NULLIF(REPLACE(d.StyleT8, ' ', ''), '') IS NOT NULL
+//                 AND LEFT(REPLACE(w.Style, ' ', ''), LEN(REPLACE(d.StyleT8, ' ', ''))) COLLATE DATABASE_DEFAULT
+//                     = REPLACE(d.StyleT8, ' ', '') COLLATE DATABASE_DEFAULT
+//               GROUP BY LEN(REPLACE(d.StyleT8, ' ', ''))
+//               ORDER BY LEN(REPLACE(d.StyleT8, ' ', '')) DESC
+//             ) u
+//             LEFT JOIN IssueData i ON m.mo_no = i.mo_no
+//             LEFT JOIN StageRanked s ON w.WrkOrder = s.WrkOrder AND s.rn = 1
+//             LEFT JOIN StepRanked b ON s.WrkOrder = b.WrkOrder AND s.Process = b.Process
+//                  AND b.rn = 1 AND s.IdleDays > 2 AND s.PendingQty > 0
+//             OUTER APPLY (
+//                 SELECT TOP 1 h.remark, h.created_at, h.created_by
+//                 FROM dbo.bi_wip_bottleneck_history h
+//                 WHERE h.wrk_order = w.WrkOrder COLLATE DATABASE_DEFAULT
+//                   AND h.process = s.Process COLLATE DATABASE_DEFAULT
+//                   AND h.last_swipe_date = s.LastDate AND h.resolved_date IS NULL
+//                   AND s.IdleDays > 2 AND s.PendingQty > 0
+//                 ORDER BY h.created_at DESC, h.id DESC
+//             ) h
+//             ORDER BY ageDays DESC, idleDays DESC;
+// `);
+//
+//   return result.recordset;
+// }
+//
+//
 async function openRowsAuditFilter(audit) {
   return audit ? "" : "AND s.IsDuplicate = 0";
 }
@@ -477,126 +495,128 @@ async function getNplData(mo, current) {
   };
 }
 
-async function getTimelineData(wo) {
-  const pool = await getPool();
-  const remoteWo = openQueryLiteral(wo);
-
-  const result = await pool.request().input("wo", sql.VarChar(100), wo).query(`
-      ;WITH Routing AS (
-        SELECT * FROM OPENQUERY(IGARMENT, '
-          SELECT WrkOrder, SeqNo, StepNo, TRIM(Process) AS Process,
-                 Description AS StepName, StepTime AS SMV, FirstStep, LastStep, NextStep
-          FROM pywrkstp
-          WHERE WrkOrder = ${remoteWo}
-        ')
-      ),
-      Swipe AS (
-        SELECT * FROM OPENQUERY(IGARMENT, '
-          SELECT DISTINCT WrkOrder, StepNo, DATE(RegDate) AS SwipeDate
-          FROM pyregsum
-          WHERE WrkOrder = ${remoteWo}
-        ')
-      ),
-      BundleData AS (
-        SELECT * FROM OPENQUERY(IGARMENT, '
-          SELECT WrkOrder, BundleNo, Qty
-          FROM pybundle
-          WHERE WrkOrder = ${remoteWo}
-            AND BundleNo > 0
-        ')
-      ),
-      TicketData AS (
-        SELECT * FROM OPENQUERY(IGARMENT, '
-          SELECT WrkOrder, BundleNo, StepNo
-          FROM pytckreg
-          WHERE WrkOrder = ${remoteWo} AND BundleNo > 0
-          UNION
-          SELECT WrkOrder, BundleNo, StepNo
-          FROM pywrktck
-          WHERE WrkOrder = ${remoteWo} AND BundleNo > 0
-        ')
-      ),
-      ProcessEnd AS (
-        SELECT WrkOrder, Process,
-               CASE
-                 WHEN SUM(CASE WHEN LastStep = 1 THEN 1 ELSE 0 END) = 1
-                   THEN MAX(CASE WHEN LastStep = 1 THEN StepNo END)
-                 WHEN SUM(CASE WHEN LastStep = 1 THEN 1 ELSE 0 END) = 0
-                  AND SUM(CASE WHEN NextStep = 0 THEN 1 ELSE 0 END) = 1
-                   THEN MAX(CASE WHEN NextStep = 0 THEN StepNo END)
-                 ELSE NULL
-               END AS EndStep
-        FROM Routing
-        GROUP BY WrkOrder, Process
-      ),
-      BundleProcess AS (
-        SELECT t.WrkOrder, t.BundleNo, r.Process,
-               MAX(CASE WHEN t.StepNo = e.EndStep THEN 1 ELSE 0 END) AS IsCompleted
-        FROM TicketData t
-        JOIN Routing r ON t.WrkOrder = r.WrkOrder AND t.StepNo = r.StepNo
-        JOIN ProcessEnd e ON r.WrkOrder = e.WrkOrder AND r.Process = e.Process
-        GROUP BY t.WrkOrder, t.BundleNo, r.Process
-      ),
-      ProcessQty AS (
-        SELECT p.WrkOrder, p.Process,
-               SUM(b.Qty) AS inputQty,
-               SUM(CASE WHEN p.IsCompleted = 1 THEN b.Qty ELSE 0 END) AS completedQty,
-               SUM(CASE WHEN p.IsCompleted = 0 THEN b.Qty ELSE 0 END) AS remainingQty
-        FROM BundleProcess p
-        JOIN BundleData b ON p.WrkOrder = b.WrkOrder AND p.BundleNo = b.BundleNo
-        GROUP BY p.WrkOrder, p.Process
-      ),
-      ProcessDate AS (
-        SELECT r.WrkOrder, r.Process, MIN(r.StepNo) AS seq,
-               MIN(s.SwipeDate) AS firstDate, MAX(s.SwipeDate) AS lastDate
-        FROM Routing r
-        LEFT JOIN Swipe s ON r.WrkOrder = s.WrkOrder AND r.StepNo = s.StepNo
-        GROUP BY r.WrkOrder, r.Process
-      ),
-      Daily AS (
-        SELECT DISTINCT r.WrkOrder, r.Process, s.SwipeDate
-        FROM Routing r
-        JOIN Swipe s ON r.WrkOrder = s.WrkOrder AND r.StepNo = s.StepNo
-      ),
-      GapData AS (
-        SELECT *, LAG(SwipeDate) OVER (
-          PARTITION BY WrkOrder, Process ORDER BY SwipeDate
-        ) AS previousDate
-        FROM Daily
-      ),
-      GapRanked AS (
-        SELECT *, DATEDIFF(day, previousDate, SwipeDate) AS maxIdle,
-               ROW_NUMBER() OVER (PARTITION BY WrkOrder, Process
-                 ORDER BY DATEDIFF(day, previousDate, SwipeDate) DESC, SwipeDate DESC) AS rn
-        FROM GapData WHERE previousDate IS NOT NULL
-      )
-      SELECT p.Process AS process, p.seq,
-             CONVERT(char(10), p.firstDate, 23) AS firstDate,
-             CONVERT(char(10), p.lastDate, 23) AS lastDate,
-             ISNULL(q.inputQty, 0) AS inputQty,
-             CASE WHEN e.EndStep IS NOT NULL THEN ISNULL(q.completedQty, 0) END AS completedQty,
-             CASE WHEN e.EndStep IS NOT NULL THEN ISNULL(q.remainingQty, 0) END AS remainingQty,
-             g.maxIdle,
-             CONVERT(char(10), g.previousDate, 23) AS idleFrom,
-             CONVERT(char(10), g.SwipeDate, 23) AS idleTo,
-             STUFF((
-                  SELECT ',' + CONVERT(varchar(10), d.SwipeDate, 23)
-                  FROM Daily d
-                  WHERE d.WrkOrder = p.WrkOrder AND d.Process = p.Process
-                  ORDER BY d.SwipeDate
-                  FOR XML PATH(''), TYPE
-              ).value('.', 'varchar(max)'), 1, 1, '') AS swipeDates
-      FROM ProcessDate p
-      LEFT JOIN ProcessEnd e ON p.WrkOrder = e.WrkOrder AND p.Process = e.Process
-      LEFT JOIN ProcessQty q ON p.WrkOrder = q.WrkOrder AND p.Process = q.Process
-      LEFT JOIN GapRanked g ON p.WrkOrder = g.WrkOrder AND p.Process = g.Process AND g.rn = 1
-      WHERE p.WrkOrder = @wo
-      ORDER BY p.seq
-    `);
-
-  return result.recordset;
-}
-
+// LEGACY IGM SOURCE ? retained for manual rollback; not executed.
+// async function getTimelineData(wo) {
+//   const pool = await getPool();
+//   const remoteWo = openQueryLiteral(wo);
+//
+//   const result = await pool.request().input("wo", sql.VarChar(100), wo).query(`
+//       ;WITH Routing AS (
+//         SELECT * FROM OPENQUERY(IGARMENT, '
+//           SELECT WrkOrder, SeqNo, StepNo, TRIM(Process) AS Process,
+//                  Description AS StepName, StepTime AS SMV, FirstStep, LastStep, NextStep
+//           FROM pywrkstp
+//           WHERE WrkOrder = ${remoteWo}
+//         ')
+//       ),
+//       Swipe AS (
+//         SELECT * FROM OPENQUERY(IGARMENT, '
+//           SELECT DISTINCT WrkOrder, StepNo, DATE(RegDate) AS SwipeDate
+//           FROM pyregsum
+//           WHERE WrkOrder = ${remoteWo}
+//         ')
+//       ),
+//       BundleData AS (
+//         SELECT * FROM OPENQUERY(IGARMENT, '
+//           SELECT WrkOrder, BundleNo, Qty
+//           FROM pybundle
+//           WHERE WrkOrder = ${remoteWo}
+//             AND BundleNo > 0
+//         ')
+//       ),
+//       TicketData AS (
+//         SELECT * FROM OPENQUERY(IGARMENT, '
+//           SELECT WrkOrder, BundleNo, StepNo
+//           FROM pytckreg
+//           WHERE WrkOrder = ${remoteWo} AND BundleNo > 0
+//           UNION
+//           SELECT WrkOrder, BundleNo, StepNo
+//           FROM pywrktck
+//           WHERE WrkOrder = ${remoteWo} AND BundleNo > 0
+//         ')
+//       ),
+//       ProcessEnd AS (
+//         SELECT WrkOrder, Process,
+//                CASE
+//                  WHEN SUM(CASE WHEN LastStep = 1 THEN 1 ELSE 0 END) = 1
+//                    THEN MAX(CASE WHEN LastStep = 1 THEN StepNo END)
+//                  WHEN SUM(CASE WHEN LastStep = 1 THEN 1 ELSE 0 END) = 0
+//                   AND SUM(CASE WHEN NextStep = 0 THEN 1 ELSE 0 END) = 1
+//                    THEN MAX(CASE WHEN NextStep = 0 THEN StepNo END)
+//                  ELSE NULL
+//                END AS EndStep
+//         FROM Routing
+//         GROUP BY WrkOrder, Process
+//       ),
+//       BundleProcess AS (
+//         SELECT t.WrkOrder, t.BundleNo, r.Process,
+//                MAX(CASE WHEN t.StepNo = e.EndStep THEN 1 ELSE 0 END) AS IsCompleted
+//         FROM TicketData t
+//         JOIN Routing r ON t.WrkOrder = r.WrkOrder AND t.StepNo = r.StepNo
+//         JOIN ProcessEnd e ON r.WrkOrder = e.WrkOrder AND r.Process = e.Process
+//         GROUP BY t.WrkOrder, t.BundleNo, r.Process
+//       ),
+//       ProcessQty AS (
+//         SELECT p.WrkOrder, p.Process,
+//                SUM(b.Qty) AS inputQty,
+//                SUM(CASE WHEN p.IsCompleted = 1 THEN b.Qty ELSE 0 END) AS completedQty,
+//                SUM(CASE WHEN p.IsCompleted = 0 THEN b.Qty ELSE 0 END) AS remainingQty
+//         FROM BundleProcess p
+//         JOIN BundleData b ON p.WrkOrder = b.WrkOrder AND p.BundleNo = b.BundleNo
+//         GROUP BY p.WrkOrder, p.Process
+//       ),
+//       ProcessDate AS (
+//         SELECT r.WrkOrder, r.Process, MIN(r.StepNo) AS seq,
+//                MIN(s.SwipeDate) AS firstDate, MAX(s.SwipeDate) AS lastDate
+//         FROM Routing r
+//         LEFT JOIN Swipe s ON r.WrkOrder = s.WrkOrder AND r.StepNo = s.StepNo
+//         GROUP BY r.WrkOrder, r.Process
+//       ),
+//       Daily AS (
+//         SELECT DISTINCT r.WrkOrder, r.Process, s.SwipeDate
+//         FROM Routing r
+//         JOIN Swipe s ON r.WrkOrder = s.WrkOrder AND r.StepNo = s.StepNo
+//       ),
+//       GapData AS (
+//         SELECT *, LAG(SwipeDate) OVER (
+//           PARTITION BY WrkOrder, Process ORDER BY SwipeDate
+//         ) AS previousDate
+//         FROM Daily
+//       ),
+//       GapRanked AS (
+//         SELECT *, DATEDIFF(day, previousDate, SwipeDate) AS maxIdle,
+//                ROW_NUMBER() OVER (PARTITION BY WrkOrder, Process
+//                  ORDER BY DATEDIFF(day, previousDate, SwipeDate) DESC, SwipeDate DESC) AS rn
+//         FROM GapData WHERE previousDate IS NOT NULL
+//       )
+//       SELECT p.Process AS process, p.seq,
+//              CONVERT(char(10), p.firstDate, 23) AS firstDate,
+//              CONVERT(char(10), p.lastDate, 23) AS lastDate,
+//              ISNULL(q.inputQty, 0) AS inputQty,
+//              CASE WHEN e.EndStep IS NOT NULL THEN ISNULL(q.completedQty, 0) END AS completedQty,
+//              CASE WHEN e.EndStep IS NOT NULL THEN ISNULL(q.remainingQty, 0) END AS remainingQty,
+//              g.maxIdle,
+//              CONVERT(char(10), g.previousDate, 23) AS idleFrom,
+//              CONVERT(char(10), g.SwipeDate, 23) AS idleTo,
+//              STUFF((
+//                   SELECT ',' + CONVERT(varchar(10), d.SwipeDate, 23)
+//                   FROM Daily d
+//                   WHERE d.WrkOrder = p.WrkOrder AND d.Process = p.Process
+//                   ORDER BY d.SwipeDate
+//                   FOR XML PATH(''), TYPE
+//               ).value('.', 'varchar(max)'), 1, 1, '') AS swipeDates
+//       FROM ProcessDate p
+//       LEFT JOIN ProcessEnd e ON p.WrkOrder = e.WrkOrder AND p.Process = e.Process
+//       LEFT JOIN ProcessQty q ON p.WrkOrder = q.WrkOrder AND p.Process = q.Process
+//       LEFT JOIN GapRanked g ON p.WrkOrder = g.WrkOrder AND p.Process = g.Process AND g.rn = 1
+//       WHERE p.WrkOrder = @wo
+//       ORDER BY p.seq
+//     `);
+//
+//   return result.recordset;
+// }
+//
+//
 async function getBottleneckHistory(wo) {
   const pool = await getPool();
 
@@ -653,7 +673,7 @@ export async function getStyleDetail(style, wo = null) {
   const current = matches[0];
 
   const [timeline, npl, outsourcedProcesses] = await Promise.all([
-    getTimelineData(current.wo),
+    getTimelineData(current.wo, current.mo),
     getNplData(current.mo, current),
     getOutsourcedProcesses(current.mo),
   ]);
@@ -661,7 +681,7 @@ export async function getStyleDetail(style, wo = null) {
   // Infer resolved episodes in memory. A detail GET never updates history tables.
   const history = (await getBottleneckHistory(current.wo)).map(log => {
     if (log.resolvedDate) return log;
-    const dates = (timeline.find(row => row.process === log.process)?.swipeDates || '').split(',').filter(Boolean).sort();
+    const dates = (timeline.find(row => row.process.toUpperCase() === snapshotProcess(log.process).toUpperCase())?.swipeDates || '').split(',').filter(Boolean).sort();
     const resolvedDate = dates.find(date => date > log.lastSwipeDate);
     return resolvedDate ? { ...log, resolvedDate, idleDays: dayDiff(log.lastSwipeDate, resolvedDate) } : log;
   });
@@ -675,7 +695,7 @@ export async function getStyleDetail(style, wo = null) {
       // Accessory routes remain separate; swipe activity never hides outsourcing.
       const processCode = node.key.trim().toUpperCase().replace(/^EMB-[A-Z]$/, 'EMB');
       const matches = outsourcedProcesses.filter(item =>
-        String(item.process || '').trim().toUpperCase() === processCode);
+        snapshotProcess(item.process).toUpperCase() === snapshotProcess(processCode).toUpperCase());
       return {
         ...node,
         isOutsourced: matches.length > 0,
@@ -703,10 +723,9 @@ function buildFlow(current, timeline, history = [], asOf) {
   ];
 
   timeline.forEach((row) => {
-    const isCurrent = row.process === current.deptId;
-    const isCut = ["CUT", "CUT#CUT"].includes(row.process);
+    const isCurrent = Boolean(row.isCurrent);
 
-    const logs = history.filter((h) => h.process === row.process);
+    const logs = history.filter((h) => snapshotProcess(h.process).toUpperCase() === row.process.toUpperCase());
 
     const activeLog =
       logs.find(
@@ -725,26 +744,27 @@ function buildFlow(current, timeline, history = [], asOf) {
 
     nodes.push({
       key: row.process,
-      kind: isCurrent ? "now" : row.firstDate ? "started" : "todo",
+      kind: row.processDone ? 'done' : isCurrent ? "now" : row.firstDate ? "started" : "todo",
+      processDone: Boolean(row.processDone),
       label: row.process,
 
-      date: isCut ? current.issueDate : row.firstDate,
+      date: row.startDate ?? row.firstDate,
       firstSwipeDate: row.firstDate,
       lastSwipeDate: row.lastDate,
-      gapDays: null,
+      gapDays: nullableNumber(row.gapDays),
 
       inputQty: nullableNumber(row.inputQty),
       completedQty: nullableNumber(row.completedQty),
       remainingQty: nullableNumber(row.remainingQty),
 
-      idleDays: dayDiff(row.lastDate, asOf),
+      idleDays: nullableNumber(row.idleDays),
 
-      maxIdle: nullableNumber(maxLog?.idleDays ?? row.maxIdle),
-      idleFrom: displayLog?.lastSwipeDate ?? row.idleFrom ?? null,
-      idleTo: displayLog?.resolvedDate ?? row.idleTo ?? null,
+      maxIdle: nullableNumber(row.maxIdle),
+      idleFrom: row.idleFrom ?? null,
+      idleTo: row.idleTo ?? null,
 
-      blockedDays: row.remainingQty > 0 && dayDiff(row.lastDate, asOf) > WIP_BLOCK_MIN_DAYS
-        ? dayDiff(row.lastDate, asOf) : null,
+      blockedDays: !row.processDone && row.remainingQty > 0 && row.idleDays > WIP_BLOCK_MIN_DAYS
+        ? row.idleDays : null,
       reason: displayLog?.remark ?? null,
       remarkIdleDays: nullableNumber(displayLog?.idleDays),
       remarkDate: displayLog?.createdAt ?? null,
@@ -754,12 +774,7 @@ function buildFlow(current, timeline, history = [], asOf) {
     });
   });
 
-  for (let i = 1; i < nodes.length; i++) {
-    nodes[i].gapDays = dayDiff(
-      nodes[i - 1].firstSwipeDate ?? nodes[i - 1].date,
-      nodes[i].firstSwipeDate ?? nodes[i].date,
-    );
-  }
+  // gapDays is supplied by bi_wip_data.gap; do not recalculate from IGM dates.
 
   return nodes;
 }
