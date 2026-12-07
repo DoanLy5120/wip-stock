@@ -1,7 +1,7 @@
 import React from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import { levelVars } from "@/constants/wip";
+import { levelVars, processDisplayName } from "@/constants/wip";
 import { processTheme } from '@/constants/processColors';
 import { T } from "@/constants/wipLabels";
 import AppHeader from '@/components/AppHeader';
@@ -106,13 +106,13 @@ const StyleDetailPage = () => {
               </button>
               <span className="sd-crumb">
                 <i className="sd-crumb-dot" style={{ background: processTheme(data.lot.deptId).start }} />
-                {data.sittingIn}
+                {processDisplayName(data.sittingIn)}
               </span>
             </div>
 
             <StyleSummary
               lot={data.lot}
-              sittingIn={data.sittingIn}
+              sittingIn={processDisplayName(data.sittingIn)}
               tone={levelVars(data.lot.level)}
             />
             <RouteFlow nodes={data.flow} unit={data.lot.unit} />

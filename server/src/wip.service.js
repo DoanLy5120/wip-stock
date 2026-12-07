@@ -21,7 +21,7 @@ export async function updateRemark({ wo, process, remark, user }) {
       ? await overviewCache.promise
       : await getOverviewData(await getAsOf());
   const current = rows.find((row) => row.wo === wo && row.process === process);
-  if (!current || process === "UNCLASSIFIED") {
+  if (!current || process === "UNCLASSIFIED" || process === 'Material Issue') {
     const error = new Error("WO or Process not found in current WIP");
     error.status = 404;
     error.code = "NOT_FOUND";
@@ -426,6 +426,7 @@ export async function getSummary(audit) {
   });
 
   const priority = [
+    "material issue",
     "cut - before print & emb",
     "print",
     "embroidery",
@@ -434,6 +435,8 @@ export async function getSummary(audit) {
     "sew",
     "finishing",
     "packing",
+    "j material",
+    "plastic component",
   ];
   const rank = (name) => {
     const index = priority.indexOf(

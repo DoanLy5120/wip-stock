@@ -5,6 +5,7 @@ import { WIP_BLOCK_MIN_DAYS, WIP_REMARK_MAX } from '@/types/api';
  * Keep the wording identical to `source_package/creative/i18n.jsx` (en).
  */
 const en = {
+  materialIssuedPending: 'Material issued / Awaiting production',
   parallelProcesses: 'Parallel',
   dataUpdated: 'Data loaded',
   exportExcel: 'Export Excel', exporting: 'Exporting…', exportError: 'Could not export Excel',
@@ -109,7 +110,7 @@ const en = {
   remaining: (n: string, unit: string) => `${n} ${unit} left`,
   recordedQty: (n: string) => `${n} pcs recorded`,
   remainingUnknown: 'Remaining quantity is unknown. Recorded quantity is not the remaining quantity.',
-  maxIdle: (n: number) => `Max blocked: ${n}d`,
+  maxIdle: (n: number) => `Blocked: ${n}d`,
   remarkSaved: 'Remark saved',
   missingProcess: 'WO or Process is not available',
   language: 'Language',
@@ -118,6 +119,7 @@ const en = {
 
 const vi: typeof en = {
   ...en,
+  materialIssuedPending: 'Đã phát liệu / Chưa vào sản xuất',
   parallelProcesses: 'Song song',
   dataUpdated: 'Cập nhật dữ liệu',
   exportExcel: 'Xuất Excel', exporting: 'Đang xuất…', exportError: 'Không thể xuất Excel',
@@ -146,11 +148,12 @@ const vi: typeof en = {
   sdAge: 'Tuổi tồn', sdValue: 'Giá trị', sdStage: 'Công đoạn hiện tại', sdDaysWord: () => 'ngày từ khi phát liệu', sdIdle: n => n === 0 ? 'Đã quẹt hôm nay' : `${n} ngày chưa quẹt`, sdSince: d => `từ ${d}`,
   sdNpl: 'Chi tiết nguyên phụ liệu', sdNplTotal: 'Giá trị nguyên phụ liệu',
   nplCols: { category: 'Nhóm', code: 'Mã', item: 'Tên nguyên liệu', lotNo: 'Số lô', unit: 'Đơn vị', qty: 'Số lượng', value: 'Giá trị' },
-  blockedDays: n => `Nghẽn ${n} ngày`, woQty: 'Số lượng WO', moValue: 'Giá trị WIP của MO', materialIssue: 'Phát nguyên liệu', remaining: n => `Còn ${n} cái`, maxIdle: n => `Nghẽn lâu nhất: ${n} ngày`, remarkSaved: 'Đã lưu ghi chú', missingProcess: 'Không có WO hoặc công đoạn', language: 'Ngôn ngữ',
+  blockedDays: n => `Nghẽn ${n} ngày`, woQty: 'Số lượng WO', moValue: 'Giá trị WIP của MO', materialIssue: 'Phát nguyên liệu', remaining: n => `Còn ${n} cái`, maxIdle: n => `Nghẽn: ${n} ngày`, remarkSaved: 'Đã lưu ghi chú', missingProcess: 'Không có WO hoặc công đoạn', language: 'Ngôn ngữ',
 };
 
 const zh: typeof en = {
   ...en,
+  materialIssuedPending: '已发料 / 待生产',
   parallelProcesses: '并行',
   dataUpdated: '数据加载时间',
   exportExcel: '导出 Excel', exporting: '正在导出…', exportError: '无法导出 Excel',
@@ -174,7 +177,7 @@ const zh: typeof en = {
   sdBack: '全部工序', sdBackTip: '返回工序列表', sdIssue: '面料发放', sdIssueMeta: '已发料', sdTodo: '未开始', sdInStage: (n, now) => now ? `已进行 ${n} 天` : `工序用时 ${n} 天`, sdArrowTip: n => `两道工序间隔 ${n} 天`,
   sdAge: '库龄', sdValue: '金额', sdStage: '当前工序', sdDaysWord: () => '天（自发料起）', sdIdle: n => n === 0 ? '今天已刷卡' : `${n} 天未刷卡`, sdSince: d => `自 ${d} 起`, sdNpl: '原辅料明细', sdNplTotal: '原辅料金额',
   nplCols: { category: '类别', code: '编码', item: '物料名称', lotNo: '批号', unit: '单位', qty: '数量', value: '金额' },
-  blockedDays: n => `停滞 ${n} 天`, woQty: '工单数量', moValue: 'MO 在制品金额', materialIssue: '物料发放', remaining: n => `剩余 ${n} 件`, maxIdle: n => `最长停滞：${n} 天`, remarkSaved: '备注已保存', missingProcess: '缺少工单或工序', language: '语言',
+  blockedDays: n => `停滞 ${n} 天`, woQty: '工单数量', moValue: 'MO 在制品金额', materialIssue: '物料发放', remaining: n => `剩余 ${n} 件`, maxIdle: n => `停滞：${n} 天`, remarkSaved: '备注已保存', missingProcess: '缺少工单或工序', language: '语言',
 };
 
 export type Language = 'en' | 'zh' | 'vi';

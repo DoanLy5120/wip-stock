@@ -81,7 +81,7 @@ export async function createWipWorkbook(rows: WipLot[], asOf: string, filters: s
       ] };
       row.getCell(5).numFmt = `#,##0" ${String(lot.unit || '—').replace(/"/g, '""')}"`;
       row.getCell(5).font = { name: 'Calibri', size: 10, bold: true };
-      [6, 7].forEach(column => { row.getCell(column).numFmt = 'dd/mm'; });
+      [6, 7].forEach(column => { row.getCell(column).numFmt = 'dd/mm/yyyy'; });
       row.getCell(9).numFmt = '0"d"';
       row.getCell(9).alignment = { horizontal: 'center', vertical: 'middle' };
       if (lot.idleDays != null && lot.idleDays > 2) row.getCell(9).font = { bold: true, color: { argb: 'FFD97706' } };

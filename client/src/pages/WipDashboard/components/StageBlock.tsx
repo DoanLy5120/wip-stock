@@ -2,7 +2,7 @@ import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import type { WipLot, WipStageSummary } from "@/types/api";
-import { dmy, money, num } from "@/constants/wip";
+import { dmy, money, num, processDisplayName } from "@/constants/wip";
 import { T } from "@/constants/wipLabels";
 import { toast } from 'sonner';
 import { useSaveRemark } from '../hooks/useWipDashboard';
@@ -35,8 +35,8 @@ const Chevron = ({ dir = "right" }: { dir?: "left" | "right" }) => (
 );
 
 const IdleDays = ({ lot }: { lot: WipLot }) => {
-  if (lot.idleDays === null) {
-    return <span className="idle-none">—</span>;
+  if (lot.idleDays === null || lot.idleDays < 1) {
+    return <span className="idle-none">-</span>;
   }
 
   const tone =
@@ -91,7 +91,7 @@ const StageBlock = ({
     <section className="stage-block">
       <div className="stage-block-head">
         <StageIcon process={stage.id} />
-        <h3>{stage.nameEn}</h3>
+        <h3>{processDisplayName(stage.nameEn)}</h3>
         <div className="sb-meta">
           <span className="sb-stat"><b>{num(styleCount)}</b> {T.styleUnit(styleCount)}</span>
           {usd !== null ? <span className="sb-stat"><b>{money(usd)}</b></span> : null}
@@ -209,7 +209,7 @@ const StageBlock = ({
               <td>
                 <span className="step-cell">
                   <i />
-                  {lot.stepName ?? "—"}
+                  {lot.idleDays !== null && lot.idleDays >= 2 ? (lot.stepName || '-') : '-'}
                 </span>
               </td>
               <td className="r">
@@ -222,7 +222,7 @@ const StageBlock = ({
                 className="c-remark"
                 onClick={(event) => event.stopPropagation()}
               >
-                {lot.wo && lot.deptId !== 'UNCLASSIFIED' ? (
+                {lot.wo && !['UNCLASSIFIED', 'Material Issue'].includes(lot.deptId) ? (
                   <RemarkCell value={lot.remark ?? ''} saving={remarkMutation.isPending}
                     onSave={next => saveRemark(lot, next)} />
                 ) : <span>—</span>}

@@ -1,5 +1,7 @@
 import type { WipLevelKey } from '@/types/api';
 import { T } from './wipLabels';
+export const processDisplayName = (name: string) =>
+  name === 'Material Issue' ? T.materialIssuedPending : name;
 import {
   WIP_AGE_CUTS,
   WIP_LEVEL_KEYS,
@@ -56,11 +58,11 @@ export const money = (n: number | null | undefined): string =>
   n == null || !Number.isFinite(n)
     ? '—' : `$${Math.round(n).toLocaleString('en-US')}`;
 
-/** dd/MM — used in the stage tables. */
+/** dd/MM/yyyy — used in the stage tables. */
 export const dmy = (iso: string | null): string => {
   if (!iso) return '—';
   const parts = iso.split('-');
-  return `${parts[2]}/${parts[1]}`;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
 };
 
 /** yyyy/MM/dd — used on the detail rail, where the year matters. */

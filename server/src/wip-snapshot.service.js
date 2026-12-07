@@ -27,26 +27,39 @@ export function resolveSnapshotUnit(moUnits, style) {
 export async function loadSnapshotOverview() {
   const pool = await getPool();
   const result = await pool.request().query(`
-    SELECT id AS stockId, mo_no AS mo, item_code AS itemCode, wo, style,
-           cust_po AS po, buyer, product_type AS productType,
-           cust_style AS customerStyle, wo_qty AS qty,
-           COALESCE(NULLIF(LTRIM(RTRIM(proc_name)), ''), 'UNCLASSIFIED') AS process,
-           seq, smv, step_no AS stepNo, step_name AS stepName,
-           iss_date AS issueDate, st_date AS stageStartDate, lst_date AS lastSwipeDate,
-           age AS ageDays, idle AS idleDays,
-           qty_in AS inputQty, qty_out AS outputQty, qty_rem AS pendingQty,
-           is_cur AS isCurrent, proc_done AS processDone, wo_done AS woDone,
-           status, stock_sync AS stockSync, ig_sync AS igSync, synced_at AS syncedAt
-    FROM dbo.bi_wip_data
-    WHERE is_ov = 1 AND ISNULL(wo_done, 0) = 0
-      AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE(wo, CHAR(9), ''), CHAR(10), ''), CHAR(13), ''))), '') IS NOT NULL
+    SELECT d.id AS stockId, d.mo_no AS mo, d.item_code AS itemCode, d.wo, d.style,
+           d.cust_po AS po, d.buyer, d.product_type AS productType,
+           d.cust_style AS customerStyle, d.wo_qty AS qty,
+           CASE WHEN activity.id IS NULL AND d.iss_date IS NOT NULL THEN 'Material Issue'
+                ELSE COALESCE(NULLIF(LTRIM(RTRIM(activity.proc_name)), ''), 'UNCLASSIFIED') END AS process,
+           activity.seq, activity.smv, activity.step_no AS stepNo, activity.step_name AS stepName,
+           d.iss_date AS issueDate,
+           CASE WHEN activity.id IS NULL THEN d.iss_date ELSE activity.fst_date END AS stageStartDate,
+           activity.lst_date AS lastSwipeDate,
+           d.age AS ageDays, activity.idle AS idleDays,
+           activity.qty_in AS inputQty, activity.qty_out AS outputQty, activity.qty_rem AS pendingQty,
+           activity.is_cur AS isCurrent, activity.proc_done AS processDone, d.wo_done AS woDone,
+           d.status, d.stock_sync AS stockSync, d.ig_sync AS igSync, d.synced_at AS syncedAt
+    FROM dbo.bi_wip_data d
+    OUTER APPLY (
+      -- Routing alone is not production activity. Require a recorded swipe
+      -- within the same MO/item/WO before assigning a production process.
+      SELECT TOP 1 x.* FROM dbo.bi_wip_data x
+      WHERE x.mo_no = d.mo_no AND x.wo = d.wo
+        AND (x.item_code = d.item_code OR (x.item_code IS NULL AND d.item_code IS NULL))
+        AND (x.fst_date IS NOT NULL OR x.lst_date IS NOT NULL OR x.lst_time IS NOT NULL)
+      ORDER BY x.is_cur DESC, x.lst_time DESC, x.lst_date DESC, x.fst_date DESC, x.id
+    ) activity
+    WHERE d.is_ov = 1 AND ISNULL(d.wo_done, 0) = 0
+      AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE(d.wo, CHAR(9), ''), CHAR(10), ''), CHAR(13), ''))), '') IS NOT NULL
       -- No issue-date restriction: include the full snapshot history.
-    ORDER BY age DESC, idle DESC, mo_no, wo, id;
+    ORDER BY d.age DESC, activity.idle DESC, d.mo_no, d.wo, d.id;
   `);
   const rows = result.recordset;
   const mos = [...new Set(rows.map(row => row.mo).filter(Boolean))];
   const unitsByMo = new Map();
   const valuesByMo = new Map();
+  const crdByMo = new Map();
   for (let offset = 0; offset < mos.length; offset += 100) {
     const scope = moScope(mos.slice(offset, offset + 100));
     const enrichment = await pool.request().query(`
@@ -62,11 +75,19 @@ export async function loadSnapshotOverview() {
         GROUP BY mo_no, goods_type_desc, goods_no, goods_name, effect_no, unit_no, goods_no_cip
         HAVING SUM(end_qty) > 0 AND SUM(end_usd) > 0
       ) d GROUP BY mo_no;
+      SELECT * FROM OPENQUERY([RDS], '
+        SELECT m.sheet_no AS mo, MIN(CAST(o.del_date AS date)) AS crd
+        FROM erp_t8_GI.dbo.sfc_mo2 m
+        INNER JOIN erp_t8_GI.dbo.sal_order2 o ON o.sheet_no = m.ord_no
+        WHERE m.sheet_no IN (${scope.remote})
+        GROUP BY m.sheet_no
+      ');
     `);
     for (const row of enrichment.recordsets[0]) {
       const list = unitsByMo.get(row.mo) || []; list.push(row); unitsByMo.set(row.mo, list);
     }
     enrichment.recordsets[1].forEach(row => valuesByMo.set(row.mo, row.value));
+    enrichment.recordsets[2].forEach(row => crdByMo.set(row.mo, dateOnly(row.crd)));
   }
   // A single read of remark history, bounded to WOs in the current snapshot.
   const remarks = await pool.request().query(`
@@ -86,6 +107,7 @@ export async function loadSnapshotOverview() {
       ...row,
       // Delivery date is not present in the snapshot; never invent it.
       shipDate: null,
+      crd: crdByMo.get(row.mo) ?? null,
       unit: resolveSnapshotUnit(unitsByMo.get(row.mo) || [], row.style),
       moWipValue: valuesByMo.get(row.mo) ?? null,
       issueDate: dateOnly(row.issueDate), stageStartDate: dateOnly(row.stageStartDate), lastSwipeDate: dateOnly(row.lastSwipeDate),
