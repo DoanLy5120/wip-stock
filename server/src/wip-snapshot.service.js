@@ -38,7 +38,7 @@ export async function loadSnapshotOverview() {
            is_cur AS isCurrent, proc_done AS processDone, wo_done AS woDone,
            status, stock_sync AS stockSync, ig_sync AS igSync, synced_at AS syncedAt
     FROM dbo.bi_wip_data
-    WHERE is_ov = 1
+    WHERE is_ov = 1 AND ISNULL(wo_done, 0) = 0
       AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE(wo, CHAR(9), ''), CHAR(10), ''), CHAR(13), ''))), '') IS NOT NULL
       -- No issue-date restriction: include the full snapshot history.
     ORDER BY age DESC, idle DESC, mo_no, wo, id;

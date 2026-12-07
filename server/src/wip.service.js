@@ -384,18 +384,28 @@ export async function getSummary(audit) {
   const pool = await getPool();
 
   const stockResult = await pool.request().input("asOf", sql.Date, asOf).query(`
-    select
-        sum(case when datediff(day,made_lot_date,@asOf) <= 14
-            then end_usd else 0 end) as green,
-        sum(case when datediff(day,made_lot_date,@asOf) between 15 and 21
-            then end_usd else 0 end) as yellow,
-        sum(case when datediff(day,made_lot_date,@asOf) between 22 and 28
-            then end_usd else 0 end) as orange,
-        sum(case when datediff(day,made_lot_date,@asOf) >= 29
-            then end_usd else 0 end) as red,
-        sum(end_usd) as totalUsd
-    from dbo.bi_stock
-    where st_name = 'WIP'
+      ;with completed_mo as (
+          select mo_no
+          from dbo.bi_wip_data
+          where is_ov = 1
+          group by mo_no
+          having min(cast(isnull(wo_done,0) as int)) = 1
+      )
+      select
+          sum(case when datediff(day,s.made_lot_date,@asOf) <= 14
+              then s.end_usd else 0 end) as green,
+          sum(case when datediff(day,s.made_lot_date,@asOf) between 15 and 21
+              then s.end_usd else 0 end) as yellow,
+          sum(case when datediff(day,s.made_lot_date,@asOf) between 22 and 28
+              then s.end_usd else 0 end) as orange,
+          sum(case when datediff(day,s.made_lot_date,@asOf) >= 29
+              then s.end_usd else 0 end) as red,
+          sum(s.end_usd) as totalUsd
+      from dbo.bi_stock s
+      where s.st_name = 'WIP'
+      and not exists (
+          select 1 from completed_mo c where c.mo_no = s.mo_no
+      )
   `);
 
   const stockValue = stockResult.recordset[0];
