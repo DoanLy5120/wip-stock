@@ -3,7 +3,11 @@ import { openQueryLiteral } from "./report-scope.js";
 // Legacy IGM rollback: restore this import and uncomment the two legacy sections;
 // remove the loadOverviewData/getTimelineData aliases from the snapshot import.
 // import { REPORT_DAYS, moScope } from './report-scope.js';
-import { loadSnapshotOverview as loadOverviewData, loadSnapshotTimeline as getTimelineData, snapshotProcess } from "./wip-snapshot.service.js";
+import {
+  loadSnapshotOverview as loadOverviewData,
+  loadSnapshotTimeline as getTimelineData,
+  snapshotProcess,
+} from "./wip-snapshot.service.js";
 
 export const WIP_LEVEL_KEYS = ["green", "yellow", "orange", "red"];
 export const WIP_BLOCK_MIN_DAYS = 2;
@@ -12,27 +16,28 @@ export const WIP_REMARK_MAX = 120;
 export async function updateRemark({ wo, process, remark, user }) {
   // Reuse the server snapshot that supplied the dashboard instead of querying
   // both linked ERP servers again for each note. Refresh snapshots over 5 min.
-  const rows = overviewCache && overviewCache.expires + 240_000 > Date.now()
-    ? await overviewCache.promise
-    : await getOverviewData(await getAsOf());
-  const current = rows.find(row => row.wo === wo && row.process === process);
-  if (!current || process === 'UNCLASSIFIED') {
-    const error = new Error('WO or Process not found in current WIP');
+  const rows =
+    overviewCache && overviewCache.expires + 240_000 > Date.now()
+      ? await overviewCache.promise
+      : await getOverviewData(await getAsOf());
+  const current = rows.find((row) => row.wo === wo && row.process === process);
+  if (!current || process === "UNCLASSIFIED") {
+    const error = new Error("WO or Process not found in current WIP");
     error.status = 404;
-    error.code = 'NOT_FOUND';
+    error.code = "NOT_FOUND";
     throw error;
   }
   const pool = await getPool();
-  const result = await pool.request()
-    .input('mo', sql.VarChar(50), current.mo)
-    .input('wo', sql.VarChar(100), current.wo)
-    .input('process', sql.NVarChar(100), current.process)
-    .input('stepNo', sql.Int, current.stepNo ?? null)
-    .input('idleDays', sql.Int, current.idleDays ?? null)
-    .input('lastSwipeDate', sql.Date, current.lastSwipeDate ?? null)
-    .input('remark', sql.NVarChar(1000), remark)
-    .input('user', sql.NVarChar(100), user)
-    .query(`
+  const result = await pool
+    .request()
+    .input("mo", sql.VarChar(50), current.mo)
+    .input("wo", sql.VarChar(100), current.wo)
+    .input("process", sql.NVarChar(100), current.process)
+    .input("stepNo", sql.Int, current.stepNo ?? null)
+    .input("idleDays", sql.Int, current.idleDays ?? null)
+    .input("lastSwipeDate", sql.Date, current.lastSwipeDate ?? null)
+    .input("remark", sql.NVarChar(1000), remark)
+    .input("user", sql.NVarChar(100), user).query(`
       INSERT INTO dbo.bi_wip_bottleneck_history
         (mo_no, wrk_order, process, step_no, idle_days,
          last_swipe_date, remark, created_by)
@@ -167,15 +172,18 @@ export async function getAsOf() {
 
 let overviewCache = null;
 async function getOverviewData(asOf) {
-  if (overviewCache?.asOf === asOf && overviewCache.expires > Date.now()) return overviewCache.promise;
+  if (overviewCache?.asOf === asOf && overviewCache.expires > Date.now())
+    return overviewCache.promise;
   const entry = { asOf, expires: Infinity, promise: null };
-  entry.promise = loadOverviewData(asOf).then(rows => {
-    entry.expires = Date.now() + 60_000;
-    return rows;
-  }).catch(error => {
-    if (overviewCache === entry) overviewCache = null;
-    throw error;
-  });
+  entry.promise = loadOverviewData(asOf)
+    .then((rows) => {
+      entry.expires = Date.now() + 60_000;
+      return rows;
+    })
+    .catch((error) => {
+      if (overviewCache === entry) overviewCache = null;
+      throw error;
+    });
   overviewCache = entry;
   return entry.promise;
 }
@@ -373,36 +381,61 @@ export async function getSummary(audit) {
     qty: items.reduce((sum, r) => sum + number(r.qty), 0),
   });
 
-  const sumMoValue = (items) => {
-    const moValues = new Map();
-    items.forEach((r) => {
-      if (r.mo) moValues.set(r.mo, number(r.moWipValue));
-    });
-    return [...moValues.values()].reduce((sum, v) => sum + v, 0);
-  };
+  const pool = await getPool();
+
+  const stockResult = await pool.request().input("asOf", sql.Date, asOf).query(`
+    select
+        sum(case when datediff(day,made_lot_date,@asOf) <= 14
+            then end_usd else 0 end) as green,
+        sum(case when datediff(day,made_lot_date,@asOf) between 15 and 21
+            then end_usd else 0 end) as yellow,
+        sum(case when datediff(day,made_lot_date,@asOf) between 22 and 28
+            then end_usd else 0 end) as orange,
+        sum(case when datediff(day,made_lot_date,@asOf) >= 29
+            then end_usd else 0 end) as red,
+        sum(end_usd) as totalUsd
+    from dbo.bi_stock
+    where st_name = 'WIP'
+  `);
+
+  const stockValue = stockResult.recordset[0];
+  const totalUsd = number(stockValue.totalUsd);
 
   const buckets = WIP_LEVEL_KEYS.map((key, level) => {
     const items = rows.filter((r) => r.level === level);
+    const usd = number(stockValue[key]);
 
     return {
       level,
       key,
       ...summarize(items),
-      usd: sumMoValue(items),
+      usd,
+      percentage: totalUsd > 0 ? (usd / totalUsd) * 100 : 0,
       stageCount: new Set(items.map((r) => r.deptId)).size,
     };
   });
 
   const priority = [
-    'cut - before print & emb', 'print', 'embroidery', 'cut - after print & emb',
-    'sock', 'sew', 'finishing', 'packing',
+    "cut - before print & emb",
+    "print",
+    "embroidery",
+    "cut - after print & emb",
+    "sock",
+    "sew",
+    "finishing",
+    "packing",
   ];
-  const rank = name => {
-    const index = priority.indexOf(String(name || '').trim().toLowerCase());
+  const rank = (name) => {
+    const index = priority.indexOf(
+      String(name || "")
+        .trim()
+        .toLowerCase(),
+    );
     return index < 0 ? priority.length : index;
   };
-  const processList = [...new Set(rows.map((r) => r.deptId))]
-    .sort((a, b) => rank(a) - rank(b));
+  const processList = [...new Set(rows.map((r) => r.deptId))].sort(
+    (a, b) => rank(a) - rank(b),
+  );
 
   const stages = processList.map((id, index) => {
     const items = rows.filter((r) => r.deptId === id);
@@ -429,7 +462,7 @@ export async function getSummary(audit) {
     stages,
     dupCount: 0,
     totalStyles: summarize(rows).styles,
-    totalUsd: sumMoValue(rows),
+    totalUsd,
   };
 }
 
@@ -688,27 +721,52 @@ export async function getStyleDetail(style, wo = null) {
   ]);
 
   // Infer resolved episodes in memory. A detail GET never updates history tables.
-  const history = (await getBottleneckHistory(current.wo)).map(log => {
+  const history = (await getBottleneckHistory(current.wo)).map((log) => {
     if (log.resolvedDate) return log;
-    const dates = (timeline.find(row => row.process.toUpperCase() === snapshotProcess(log.process).toUpperCase())?.swipeDates || '').split(',').filter(Boolean).sort();
-    const resolvedDate = dates.find(date => date > log.lastSwipeDate);
-    return resolvedDate ? { ...log, resolvedDate, idleDays: dayDiff(log.lastSwipeDate, resolvedDate) } : log;
+    const dates = (
+      timeline.find(
+        (row) =>
+          row.process.toUpperCase() ===
+          snapshotProcess(log.process).toUpperCase(),
+      )?.swipeDates || ""
+    )
+      .split(",")
+      .filter(Boolean)
+      .sort();
+    const resolvedDate = dates.find((date) => date > log.lastSwipeDate);
+    return resolvedDate
+      ? {
+          ...log,
+          resolvedDate,
+          idleDays: dayDiff(log.lastSwipeDate, resolvedDate),
+        }
+      : log;
   });
 
   return {
     asOf,
     lot: current,
     sittingIn: current.deptName,
-    flow: buildFlow(current, timeline, history, asOf).map(node => {
+    flow: buildFlow(current, timeline, history, asOf).map((node) => {
       // IGM embroidery variants (EMB-A, EMB-B, ...) share ERP's EMB code.
       // Accessory routes remain separate; swipe activity never hides outsourcing.
-      const processCode = node.key.trim().toUpperCase().replace(/^EMB-[A-Z]$/, 'EMB');
-      const matches = outsourcedProcesses.filter(item =>
-        snapshotProcess(item.process).toUpperCase() === snapshotProcess(processCode).toUpperCase());
+      const processCode = node.key
+        .trim()
+        .toUpperCase()
+        .replace(/^EMB-[A-Z]$/, "EMB");
+      const matches = outsourcedProcesses.filter(
+        (item) =>
+          snapshotProcess(item.process).toUpperCase() ===
+          snapshotProcess(processCode).toUpperCase(),
+      );
       return {
         ...node,
         isOutsourced: matches.length > 0,
-        outsourcingCodes: [...new Set(matches.map(item => String(item.outsourcingCode).trim()))],
+        outsourcingCodes: [
+          ...new Set(
+            matches.map((item) => String(item.outsourcingCode).trim()),
+          ),
+        ],
       };
     }),
     npl,
@@ -734,7 +792,10 @@ function buildFlow(current, timeline, history = [], asOf) {
   timeline.forEach((row) => {
     const isCurrent = Boolean(row.isCurrent);
 
-    const logs = history.filter((h) => snapshotProcess(h.process).toUpperCase() === row.process.toUpperCase());
+    const logs = history.filter(
+      (h) =>
+        snapshotProcess(h.process).toUpperCase() === row.process.toUpperCase(),
+    );
 
     const activeLog =
       logs.find(
@@ -753,7 +814,13 @@ function buildFlow(current, timeline, history = [], asOf) {
 
     nodes.push({
       key: row.process,
-      kind: row.processDone ? 'done' : isCurrent ? "now" : row.firstDate ? "started" : "todo",
+      kind: row.processDone
+        ? "done"
+        : isCurrent
+          ? "now"
+          : row.firstDate
+            ? "started"
+            : "todo",
       processDone: Boolean(row.processDone),
       label: row.process,
 
@@ -772,8 +839,12 @@ function buildFlow(current, timeline, history = [], asOf) {
       idleFrom: row.idleFrom ?? null,
       idleTo: row.idleTo ?? null,
 
-      blockedDays: !row.processDone && row.remainingQty > 0 && row.idleDays > WIP_BLOCK_MIN_DAYS
-        ? row.idleDays : null,
+      blockedDays:
+        !row.processDone &&
+        row.remainingQty > 0 &&
+        row.idleDays > WIP_BLOCK_MIN_DAYS
+          ? row.idleDays
+          : null,
       reason: displayLog?.remark ?? null,
       remarkIdleDays: nullableNumber(displayLog?.idleDays),
       remarkDate: displayLog?.createdAt ?? null,
