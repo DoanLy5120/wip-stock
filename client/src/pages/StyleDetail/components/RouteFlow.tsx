@@ -91,7 +91,8 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
     node.completedQty >= (node.inputQty ?? 0) &&
     remainingQty === 0
   ));
-  const visualKind = isIssue ? (issueActive ? 'now' : 'issue') : isDone ? "done" : node.kind;
+  const visualKind = isIssue ? (issueActive ? 'now' : 'issue')
+    : node.kind === 'now' ? 'now' : isDone ? 'done' : node.kind;
   const isInProgress = !isDone && !isIssue && (node.kind === 'now' || node.kind === 'started');
 
   const hasRemaining =

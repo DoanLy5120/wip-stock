@@ -110,7 +110,7 @@ const en = {
   remaining: (n: string, unit: string) => `${n} ${unit} left`,
   recordedQty: (n: string) => `${n} pcs recorded`,
   remainingUnknown: 'Remaining quantity is unknown. Recorded quantity is not the remaining quantity.',
-  maxIdle: (n: number) => `Blocked: ${n}d`,
+  maxIdle: (n: number) => `Blocked: ${n} ${n === 1 ? 'Day' : 'Days'}`,
   remarkSaved: 'Remark saved',
   missingProcess: 'WO or Process is not available',
   language: 'Language',

@@ -143,6 +143,10 @@ button { font: inherit; color: inherit; }
   margin-inline: auto;
 }
 
+.detail-main .style-detail {
+  padding-inline: max(var(--gutter), calc((100% - 1640px) / 2 + var(--gutter)));
+}
+
 .legend { display: flex; align-items: center; gap: 12px; }
 .legend-item {
   display: inline-flex;

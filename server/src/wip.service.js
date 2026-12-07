@@ -827,10 +827,10 @@ function buildFlow(current, timeline, history = [], asOf) {
 
     nodes.push({
       key: row.process,
-      kind: row.processDone
-        ? "done"
-        : isCurrent
-          ? "now"
+      kind: isCurrent && (row.firstDate || row.lastDate)
+        ? "now"
+        : row.processDone
+          ? "done"
           : row.firstDate
             ? "started"
             : "todo",

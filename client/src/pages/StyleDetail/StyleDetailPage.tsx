@@ -31,7 +31,7 @@ const StyleDetailPage = () => {
     <div className="app">
       <AppHeader updatedAt={detailQuery.dataUpdatedAt} />
 
-      <main className="main">
+      <main className="main detail-main">
         {detailQuery.isLoading ? <DetailSkeleton /> : null}
 
         {!detailQuery.isLoading && (detailQuery.isError || !data) ? (
