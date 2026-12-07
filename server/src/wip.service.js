@@ -393,7 +393,16 @@ export async function getSummary(audit) {
     };
   });
 
-  const processList = [...new Set(rows.map((r) => r.deptId))];
+  const priority = [
+    'cut - before print & emb', 'print', 'embroidery', 'cut - after print & emb',
+    'sock', 'sew', 'finishing', 'packing',
+  ];
+  const rank = name => {
+    const index = priority.indexOf(String(name || '').trim().toLowerCase());
+    return index < 0 ? priority.length : index;
+  };
+  const processList = [...new Set(rows.map((r) => r.deptId))]
+    .sort((a, b) => rank(a) - rank(b));
 
   const stages = processList.map((id, index) => {
     const items = rows.filter((r) => r.deptId === id);
