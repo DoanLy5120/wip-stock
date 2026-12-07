@@ -187,7 +187,7 @@ const StageBlock = ({
                 ) : (
                   <div className="cell-style">
                     <b>{lot.style ?? lot.customerStyle ?? "—"}</b>
-                    <span>{lot.wo ?? lot.mo}</span>
+                    <span>{lot.wo || '—'}</span>
                   </div>
                 )}
               </td>

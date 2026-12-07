@@ -39,6 +39,7 @@ export async function loadSnapshotOverview() {
            status, stock_sync AS stockSync, ig_sync AS igSync, synced_at AS syncedAt
     FROM dbo.bi_wip_data
     WHERE is_ov = 1
+      AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE(wo, CHAR(9), ''), CHAR(10), ''), CHAR(13), ''))), '') IS NOT NULL
       -- No issue-date restriction: include the full snapshot history.
     ORDER BY age DESC, idle DESC, mo_no, wo, id;
   `);
@@ -97,7 +98,7 @@ export async function loadSnapshotOverview() {
 export async function loadSnapshotTimeline(wo, mo) {
   const pool = await getPool();
   const result = await pool.request().input('wo', sql.VarChar(100), wo).input('mo', sql.VarChar(50), mo).query(`
-    SELECT proc_name AS process, seq, st_date AS startDate, fst_date AS firstDate, lst_date AS lastDate,
+    SELECT proc_name AS process, seq, step_no AS stepNo, st_date AS startDate, fst_date AS firstDate, lst_date AS lastDate,
            qty_in AS inputQty, qty_out AS completedQty, qty_rem AS remainingQty,
            idle AS idleDays, max_idle AS maxIdle, idle_fr AS idleFrom, idle_to AS idleTo,
            gap AS gapDays, swipe_dates AS swipeDates, is_cur AS isCurrent,
@@ -105,7 +106,7 @@ export async function loadSnapshotTimeline(wo, mo) {
            synced_at AS syncedAt
     FROM dbo.bi_wip_data
     WHERE wo = @wo AND mo_no = @mo AND NULLIF(LTRIM(RTRIM(proc_name)), '') IS NOT NULL
-    ORDER BY seq, id;
+    ORDER BY CASE WHEN step_no IS NULL THEN 1 ELSE 0 END, step_no, id;
   `);
   return result.recordset.map(row => ({ ...row,
     process: row.process.trim(), startDate: dateOnly(row.startDate),
