@@ -5,6 +5,7 @@ import { WIP_BLOCK_MIN_DAYS, WIP_REMARK_MAX } from '@/types/api';
  * Keep the wording identical to `source_package/creative/i18n.jsx` (en).
  */
 const en = {
+  outsourcedCompleted: 'Outsourced · Completed',
   materialIssuedPending: 'Material Issue',
   parallelProcesses: 'Parallel',
   dataUpdated: 'Data loaded',
@@ -119,6 +120,7 @@ const en = {
 
 const vi: typeof en = {
   ...en,
+  outsourcedCompleted: 'Gia công ngoài · Đã hoàn thành',
   materialIssuedPending: 'Phát liệu',
   parallelProcesses: 'Song song',
   dataUpdated: 'Cập nhật dữ liệu',
@@ -153,6 +155,7 @@ const vi: typeof en = {
 
 const zh: typeof en = {
   ...en,
+  outsourcedCompleted: '外协加工 · 已完成',
   materialIssuedPending: '发料',
   parallelProcesses: '并行',
   dataUpdated: '数据加载时间',

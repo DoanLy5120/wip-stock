@@ -157,7 +157,7 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
       {node.isOutsourced ? (
         <span className="fr-outsourced" title={node.outsourcingCodes?.join(', ')}>
           <Factory size={12} strokeWidth={1.8} aria-hidden="true" />
-          {T.outsourced}
+          {node.outsourcingCompleted ? T.outsourcedCompleted : T.outsourced}
         </span>
       ) : null}
 

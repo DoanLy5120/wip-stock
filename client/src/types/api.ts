@@ -136,6 +136,7 @@ export type WipFlowKind =
 export interface WipFlowNode {
   processDone?: boolean;
   isOutsourced?: boolean;
+  outsourcingCompleted?: boolean;
   outsourcingCodes?: string[];
   key: string;
   kind: WipFlowKind;

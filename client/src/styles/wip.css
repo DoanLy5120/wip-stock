@@ -2110,7 +2110,7 @@ a.cell-style:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px
   white-space: normal;
 }
 
-.fr .fr-block.is-current-block .fr-block-days { text-transform: none; }
+.fr .fr-block .fr-block-days { text-transform: none; }
 
 .fr-block-days svg {
   width: 12px;

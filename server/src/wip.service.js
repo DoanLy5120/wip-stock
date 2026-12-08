@@ -691,9 +691,10 @@ async function getBottleneckHistory(wo) {
 async function getOutsourcedProcesses(mo) {
   const pool = await getPool();
   const result = await pool.request().query(`
-    SELECT DISTINCT process, processName, outsourcingCode
+    SELECT DISTINCT process, processName, outsourcingCode, closeType
     FROM OPENQUERY([RDS], '
-      SELECT p.def02 AS process, p.pro_name AS processName, s.def03 AS outsourcingCode
+      SELECT p.def02 AS process, p.pro_name AS processName, s.def03 AS outsourcingCode,
+             s2.close_type AS closeType
       FROM erp_t8_GI.dbo.sfc_mo2 s2
       INNER JOIN erp_t8_GI.dbo.sfc_mo1 s1 ON s1.sheet_no = s2.mo_no0
       INNER JOIN erp_t8_GI.dbo.bas_pro p ON s2.pro_no = p.pro_no
@@ -772,9 +773,18 @@ export async function getStyleDetail(style, wo = null) {
           snapshotProcess(item.process).toUpperCase() ===
           snapshotProcess(processCode).toUpperCase(),
       );
+      // Only close this process when every matching outsourcing record is closed.
+      // This is an in-memory presentation rule; it never updates the snapshot.
+      const outsourcingCompleted = matches.length > 0 && matches.every(
+        item => String(item.closeType ?? '').trim() === '999',
+      );
       return {
         ...node,
         isOutsourced: matches.length > 0,
+        outsourcingCompleted,
+        processDone: Boolean(node.processDone || outsourcingCompleted),
+        kind: outsourcingCompleted && node.kind !== 'now' ? 'done' : node.kind,
+        blockedDays: outsourcingCompleted ? null : node.blockedDays,
         outsourcingCodes: [
           ...new Set(
             matches.map((item) => String(item.outsourcingCode).trim()),
