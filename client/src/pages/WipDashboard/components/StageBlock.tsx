@@ -61,7 +61,7 @@ const StageBlock = ({
   const navigate = useNavigate();
   const remarkMutation = useSaveRemark();
   const saveRemark = (lot: WipLot, remark: string) => {
-    remarkMutation.mutate({ stockId: lot.stockId, wo: lot.wo!, process: lot.deptId, remark, user: 'LocalUser' }, {
+    remarkMutation.mutate({ stockId: lot.stockId, wo: lot.wo!, process: lot.deptName, remark, user: 'LocalUser' }, {
       onSuccess: () => toast.success(T.remarkSaved),
       onError: () => toast.error(T.remarkError),
     });
