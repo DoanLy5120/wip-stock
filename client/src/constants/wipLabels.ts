@@ -5,7 +5,7 @@ import { WIP_BLOCK_MIN_DAYS, WIP_REMARK_MAX } from '@/types/api';
  * Keep the wording identical to `source_package/creative/i18n.jsx` (en).
  */
 const en = {
-  materialIssuedPending: 'Material issued / Awaiting production',
+  materialIssuedPending: 'Material Issue',
   parallelProcesses: 'Parallel',
   dataUpdated: 'Data loaded',
   exportExcel: 'Export Excel', exporting: 'Exporting…', exportError: 'Could not export Excel',
@@ -119,7 +119,7 @@ const en = {
 
 const vi: typeof en = {
   ...en,
-  materialIssuedPending: 'Đã phát liệu / Chưa vào sản xuất',
+  materialIssuedPending: 'Phát liệu',
   parallelProcesses: 'Song song',
   dataUpdated: 'Cập nhật dữ liệu',
   exportExcel: 'Xuất Excel', exporting: 'Đang xuất…', exportError: 'Không thể xuất Excel',
@@ -153,7 +153,7 @@ const vi: typeof en = {
 
 const zh: typeof en = {
   ...en,
-  materialIssuedPending: '已发料 / 待生产',
+  materialIssuedPending: '发料',
   parallelProcesses: '并行',
   dataUpdated: '数据加载时间',
   exportExcel: '导出 Excel', exporting: '正在导出…', exportError: '无法导出 Excel',

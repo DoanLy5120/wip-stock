@@ -1311,9 +1311,10 @@ table.dept tbody tr { animation: row-in 260ms var(--ease) both; }
 }
 .fr.is-now .fr-no { color: #fff; }
 
-/* two rings, half a cycle apart, so the current stage keeps breathing out */
-.fr.is-now .fr-dot::before,
-.fr.is-now .fr-dot::after {
+/* Active stages, including parallel work, share the same outward ripple. */
+.fr.is-started .fr-dot { animation: frPulse 3.2s ease-in-out infinite; }
+.fr:is(.is-now, .is-started) .fr-dot::before,
+.fr:is(.is-now, .is-started) .fr-dot::after {
   content: '';
   position: absolute;
   inset: -2px;
@@ -1323,8 +1324,8 @@ table.dept tbody tr { animation: row-in 260ms var(--ease) both; }
   pointer-events: none;
   animation: frRipple 3.2s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
 }
-.fr.is-now .fr-dot::after { animation-delay: 1.6s; }
-.fr.is-now .fr-dot::before { animation-delay: 0s; }
+.fr:is(.is-now, .is-started) .fr-dot::after { animation-delay: 1.6s; }
+.fr:is(.is-now, .is-started) .fr-dot::before { animation-delay: 0s; }
 
 @keyframes frPulse {
   0%, 100% { transform: scale(1); }
@@ -1336,11 +1337,11 @@ table.dept tbody tr { animation: row-in 260ms var(--ease) both; }
   100% { transform: scale(1.95); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fr.is-now .fr-dot,
-  .fr.is-now .fr-dot::before,
-  .fr.is-now .fr-dot::after { animation: none; }
-  .fr.is-now .fr-dot::before,
-  .fr.is-now .fr-dot::after { display: none; }
+  .fr:is(.is-now, .is-started) .fr-dot,
+  .fr:is(.is-now, .is-started) .fr-dot::before,
+  .fr:is(.is-now, .is-started) .fr-dot::after { animation: none; }
+  .fr:is(.is-now, .is-started) .fr-dot::before,
+  .fr:is(.is-now, .is-started) .fr-dot::after { display: none; }
 }
 .fr.is-todo .fr-dot { border-style: dashed; border-color: var(--fl-dash); }
 
@@ -1933,8 +1934,8 @@ a.cell-style:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px
   border-style: dashed;
 }
 
-.fr.is-now .fr-dot::before,
-.fr.is-now .fr-dot::after {
+.fr:is(.is-now, .is-started) .fr-dot::before,
+.fr:is(.is-now, .is-started) .fr-dot::after {
   border-color: var(--node-color);
 }
 
