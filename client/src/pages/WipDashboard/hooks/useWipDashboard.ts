@@ -35,7 +35,7 @@ export const useSaveRemark = () => {
     onSuccess: (saved) => {
       queryClient.setQueriesData<WipLotsResponse>({ queryKey: ['wip-lots'] }, old => old ? {
         ...old,
-        rows: old.rows.map(row => row.wo === saved.wo && row.deptId === saved.process
+        rows: old.rows.map(row => row.wo === saved.wo && row.deptName === saved.process
           ? { ...row, remark: saved.remark, remarkBy: saved.remarkBy, remarkDate: saved.remarkDate }
           : row),
       } : old);
