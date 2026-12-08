@@ -128,11 +128,7 @@ export async function loadSnapshotTimeline(wo, mo) {
            synced_at AS syncedAt
     FROM dbo.bi_wip_data
     WHERE wo = @wo AND mo_no = @mo AND NULLIF(LTRIM(RTRIM(proc_name)), '') IS NOT NULL
-    ORDER BY CASE WHEN fst_date IS NULL THEN 1 ELSE 0 END,
-             fst_date,
-             CASE WHEN fst_date IS NULL AND step_no IS NULL THEN 1 ELSE 0 END,
-             CASE WHEN fst_date IS NULL THEN step_no END,
-             id;
+    ORDER BY CASE WHEN seq IS NULL THEN 1 ELSE 0 END, seq, id;
   `);
   return result.recordset.map(row => ({ ...row,
     process: row.process.trim(), startDate: dateOnly(row.startDate),

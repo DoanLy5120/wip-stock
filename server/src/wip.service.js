@@ -21,7 +21,7 @@ export async function updateRemark({ wo, process, remark, user }) {
       ? await overviewCache.promise
       : await getOverviewData(await getAsOf());
   const current = rows.find((row) => row.wo === wo && row.process === process);
-  if (!current || process === "UNCLASSIFIED" || process === 'Material Issue') {
+  if (!current || process === "UNCLASSIFIED" || process === "Material Issue") {
     const error = new Error("WO or Process not found in current WIP");
     error.status = 404;
     error.code = "NOT_FOUND";
@@ -102,7 +102,9 @@ const nullableNumber = (value) => (value == null ? null : Number(value));
 const toLot = (row) => ({
   stockId: nullableNumber(row.stockId),
   mo: row.mo,
-  deptId: /^cut(?:$|[ #\-])/i.test(String(row.process || '').trim()) ? 'CUT' : row.process,
+  deptId: /^cut(?:$|[ #\-])/i.test(String(row.process || "").trim())
+    ? "CUT"
+    : row.process,
   deptName: row.process,
   seq: null,
 
@@ -774,15 +776,15 @@ export async function getStyleDetail(style, wo = null) {
       );
       // Only close this process when every matching outsourcing record is closed.
       // This is an in-memory presentation rule; it never updates the snapshot.
-      const outsourcingCompleted = matches.length > 0 && matches.every(
-        item => String(item.closeType ?? '').trim() === '999',
-      );
+      const outsourcingCompleted =
+        matches.length > 0 &&
+        matches.every((item) => String(item.closeType ?? "").trim() === "999");
       return {
         ...node,
         isOutsourced: matches.length > 0,
         outsourcingCompleted,
         processDone: Boolean(node.processDone || outsourcingCompleted),
-        kind: outsourcingCompleted && node.kind !== 'now' ? 'done' : node.kind,
+        kind: outsourcingCompleted && node.kind !== "now" ? "done" : node.kind,
         blockedDays: outsourcingCompleted ? null : node.blockedDays,
         outsourcingCodes: [
           ...new Set(
@@ -811,7 +813,21 @@ function buildFlow(current, timeline, history = [], asOf) {
     },
   ];
 
-  timeline.forEach((row) => {
+  const scanned = timeline
+    .filter((row) => row.firstDate)
+    .sort(
+      (a, b) =>
+        a.firstDate.localeCompare(b.firstDate) ||
+        (a.seq ?? Infinity) - (b.seq ?? Infinity),
+    );
+
+  let scannedIndex = 0;
+
+  const orderedTimeline = timeline.map((row) =>
+    row.firstDate ? scanned[scannedIndex++] : row,
+  );
+
+  orderedTimeline.forEach((row) => {
     const isCurrent = Boolean(row.isCurrent);
 
     const logs = history.filter(
@@ -836,13 +852,14 @@ function buildFlow(current, timeline, history = [], asOf) {
 
     nodes.push({
       key: row.process,
-      kind: isCurrent && (row.firstDate || row.lastDate)
-        ? "now"
-        : row.processDone
-          ? "done"
-          : row.firstDate
-            ? "started"
-            : "todo",
+      kind:
+        isCurrent && (row.firstDate || row.lastDate)
+          ? "now"
+          : row.processDone
+            ? "done"
+            : row.firstDate
+              ? "started"
+              : "todo",
       processDone: Boolean(row.processDone),
       label: row.process,
 
@@ -879,7 +896,10 @@ function buildFlow(current, timeline, history = [], asOf) {
   // Connections follow the displayed first-swipe order, which can differ from
   // the routing order used by bi_wip_data.gap. Calculate only in memory.
   for (let i = 1; i < nodes.length; i++) {
-    nodes[i].gapDays = dayDiff(nodes[i - 1].lastSwipeDate ?? nodes[i - 1].date, nodes[i].firstSwipeDate);
+    nodes[i].gapDays = dayDiff(
+      nodes[i - 1].lastSwipeDate ?? nodes[i - 1].date,
+      nodes[i].firstSwipeDate,
+    );
   }
 
   return nodes;
