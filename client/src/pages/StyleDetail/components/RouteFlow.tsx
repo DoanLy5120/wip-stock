@@ -108,6 +108,7 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
 
   const maxIdle = node.maxIdle ?? null;
   const remainingQty = node.remainingQty ?? null;
+  const plannedRemainingQty = node.plannedRemainingQty ?? null;
 
   const isIssue = node.kind === "issue";
   const isDone =
@@ -165,10 +166,10 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
     <div className={className}>
       {/* Remaining quantity above the timeline */}
       <div className="fr-top">
-        {isInProgress && remainingQty !== null ? (
+        {!isDone && isInProgress && plannedRemainingQty !== null ? (
           <span className="fr-remaining">
             <BoxIcon />
-            {T.remaining(formatQty(remainingQty), unit || "—")}
+            {T.remaining(formatQty(plannedRemainingQty), unit || "—")}
           </span>
         ) : null}
       </div>

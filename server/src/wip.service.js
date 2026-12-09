@@ -829,6 +829,12 @@ function buildFlow(current, timeline, history = [], asOf) {
 
   orderedTimeline.forEach((row) => {
     const isCurrent = Boolean(row.isCurrent);
+    const woQty = nullableNumber(current.qty);
+    const completedQty = nullableNumber(row.completedQty);
+    const plannedRemainingQty =
+      woQty !== null && woQty > 0 && completedQty !== null
+        ? Math.max(woQty - completedQty, 0)
+        : null;
 
     const logs = history.filter(
       (h) =>
@@ -874,8 +880,10 @@ function buildFlow(current, timeline, history = [], asOf) {
       waitingStatus: null,
 
       inputQty: nullableNumber(row.inputQty),
-      completedQty: nullableNumber(row.completedQty),
+      completedQty: completedQty,
       remainingQty: nullableNumber(row.remainingQty),
+      plannedRemainingQty,
+      woQty,
 
       idleDays: nullableNumber(row.idleDays),
 
