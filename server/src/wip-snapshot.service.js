@@ -120,12 +120,9 @@ export async function loadSnapshotOverview() {
 export async function loadSnapshotTimeline(wo, mo) {
   const pool = await getPool();
   const result = await pool.request().input('wo', sql.VarChar(100), wo).input('mo', sql.VarChar(50), mo).query(`
-    SELECT proc_name AS process, seq, step_no AS stepNo, st_date AS startDate, fst_date AS firstDate, lst_date AS lastDate,
-           qty_in AS inputQty, qty_out AS completedQty, qty_rem AS remainingQty,
-           idle AS idleDays, max_idle AS maxIdle, idle_fr AS idleFrom, idle_to AS idleTo,
-           gap AS gapDays, swipe_dates AS swipeDates, is_cur AS isCurrent,
-           proc_done AS processDone, has_data AS hasData, status,
-           synced_at AS syncedAt
+    SELECT proc_name AS process, seq, step_no AS stepNo, st_date AS startDate, fst_date AS firstDate, lst_date AS lastDate, end_date AS endDate, transfer_qty AS transferQty, transfer_date AS transferDate,
+           qty_in AS inputQty, qty_out AS completedQty, qty_rem AS remainingQty, idle AS idleDays, max_idle AS maxIdle, idle_fr AS idleFrom, idle_to AS idleTo,
+           gap AS gapDays, swipe_dates AS swipeDates, is_cur AS isCurrent, proc_done AS processDone, has_data AS hasData, status, synced_at AS syncedAt
     FROM dbo.bi_wip_data
     WHERE wo = @wo AND mo_no = @mo AND NULLIF(LTRIM(RTRIM(proc_name)), '') IS NOT NULL
     ORDER BY CASE WHEN seq IS NULL THEN 1 ELSE 0 END, seq, id;
@@ -133,6 +130,7 @@ export async function loadSnapshotTimeline(wo, mo) {
   return result.recordset.map(row => ({ ...row,
     process: row.process.trim(), startDate: dateOnly(row.startDate),
     firstDate: dateOnly(row.firstDate), lastDate: dateOnly(row.lastDate),
+    endDate: dateOnly(row.endDate), transferDate: dateOnly(row.transferDate),
     idleFrom: dateOnly(row.idleFrom), idleTo: dateOnly(row.idleTo),
   }));
 }

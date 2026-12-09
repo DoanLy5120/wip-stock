@@ -65,7 +65,6 @@ const WipDashboard = () => {
 
   const [draft, setDraft] = useState(query);
   const [exporting, setExporting] = useState(false);
-  const [draftProcess, setDraftProcess] = useState(process);
   const [perStage, setPerStage] = useState(5);
   const [pages, setPages] = useState<Record<string, number>>({});
 
@@ -73,22 +72,24 @@ const WipDashboard = () => {
     setDraft(query);
   }, [query]);
 
-  useEffect(() => { setDraftProcess(process); }, [process]);
+  useEffect(() => {
+    const nextQuery = draft.trim();
+    if (nextQuery === query) return;
 
-  const submitSearch = (event: React.FormEvent) => {
-    event.preventDefault();
+    const timeout = window.setTimeout(() => {
       setParams(
         (prev) => {
           const next = new URLSearchParams(prev);
-          if (draft.trim()) next.set("q", draft.trim());
+          if (nextQuery) next.set("q", nextQuery);
           else next.delete("q");
-          if (draftProcess) next.set('process', draftProcess);
-          else next.delete('process');
           return next;
         },
         { replace: true },
       );
-  };
+    }, 250);
+
+    return () => window.clearTimeout(timeout);
+  }, [draft, query, setParams]);
 
   useEffect(() => {
     setPages({});
@@ -174,6 +175,18 @@ const WipDashboard = () => {
     );
   };
 
+  const setProcess = (nextProcess: string) => {
+    setParams(
+      (prev) => {
+        const copy = new URLSearchParams(prev);
+        if (nextProcess) copy.set("process", nextProcess);
+        else copy.delete("process");
+        return copy;
+      },
+      { replace: true },
+    );
+  };
+
   const isLoading = summaryQuery.isLoading || lotsQuery.isLoading;
   const isError = summaryQuery.isError || lotsQuery.isError;
 
@@ -250,37 +263,36 @@ const WipDashboard = () => {
                     </h2>
                   </div>
 
-                  <form className="search-form" onSubmit={submitSearch} role="search">
-                  <ProcessSelect value={draftProcess} stages={summary?.stages ?? []} onChange={setDraftProcess} />
-                  <div className={`search${query ? " is-filled" : ""}`}>
-                    <span className="search-ico" aria-hidden="true">
-                      <SearchIcon />
-                    </span>
-                    <input
-                      type="text"
-                      className="search-input"
-                      value={draft}
-                      placeholder={T.searchPlaceholder}
-                      aria-label={T.searchAria}
-                      spellCheck={false}
-                      onChange={(event) => setDraft(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Escape") clearSearch();
-                      }}
-                    />
-                    {draft ? (
-                      <button
-                        type="button"
-                        className="search-clear"
-                        aria-label={T.searchClear}
-                        onClick={clearSearch}
-                      >
-                        <CloseIcon />
-                      </button>
-                    ) : null}
+                  <div className="search-form" role="search">
+                    <ProcessSelect value={process} stages={summary?.stages ?? []} onChange={setProcess} />
+                    <div className={`search${draft ? " is-filled" : ""}`}>
+                      <span className="search-ico" aria-hidden="true">
+                        <SearchIcon />
+                      </span>
+                      <input
+                        type="text"
+                        className="search-input"
+                        value={draft}
+                        placeholder={T.searchPlaceholder}
+                        aria-label={T.searchAria}
+                        spellCheck={false}
+                        onChange={(event) => setDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Escape") clearSearch();
+                        }}
+                      />
+                      {draft ? (
+                        <button
+                          type="button"
+                          className="search-clear"
+                          aria-label={T.searchClear}
+                          onClick={clearSearch}
+                        >
+                          <CloseIcon />
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
-                  <button type="submit" className="search-submit">{T.searchButton}</button>
-                  </form>
 
                   <div className="detail-head-right">
                     <button type="button" className="export-excel" onClick={exportExcel}

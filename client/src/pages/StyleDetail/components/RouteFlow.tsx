@@ -1,10 +1,10 @@
 import React from "react";
-import { Factory } from 'lucide-react';
+import { Factory } from "lucide-react";
 
 import type { WipFlowNode } from "@/types/api";
-import { WIP_BLOCK_MIN_DAYS } from "@/types/api";
+import { WIP_BLOCK_MIN_DAYS, WIP_TRANSFER_WARN_DAYS } from "@/types/api";
 import { ymd } from "@/constants/wip";
-import { T } from '@/constants/wipLabels';
+import { T } from "@/constants/wipLabels";
 
 const CheckIcon = () => (
   <svg
@@ -80,20 +80,53 @@ interface FlowStepProps {
 
 const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
   const gapDays = next?.gapDays ?? null;
+  const waitingDays = next?.waitingDays ?? null;
+  const waitingStatus =
+    next?.waitingStatus === "Waiting for Transfer"
+      ? T.waitingForTransfer
+      : next?.waitingStatus === "Waiting for Sewing"
+        ? T.waitingForSewing
+        : null;
+  const connectorLabel =
+    waitingDays !== null
+      ? T.waitingDays(waitingDays)
+      : gapDays === null
+        ? null
+        : gapDays < 0
+          ? T.parallelProcesses
+          : `${gapDays}d`;
+  const connectorDays = waitingDays ?? gapDays;
+  const isConnectorWarning =
+    connectorDays !== null && connectorDays > WIP_TRANSFER_WARN_DAYS;
+
+  const nodeWaitingStatus =
+    node.waitingStatus === "Waiting for Transfer"
+      ? T.waitingForTransfer
+      : node.waitingStatus === "Waiting for Sewing"
+        ? T.waitingForSewing
+        : null;
+
   const maxIdle = node.maxIdle ?? null;
   const remainingQty = node.remainingQty ?? null;
 
   const isIssue = node.kind === "issue";
-  const isDone = node.processDone ?? (node.kind === "done" || (
-    !isIssue &&
-    (node.inputQty ?? 0) > 0 &&
-    node.completedQty != null &&
-    node.completedQty >= (node.inputQty ?? 0) &&
-    remainingQty === 0
-  ));
-  const visualKind = isIssue ? (issueActive ? 'now' : 'issue')
-    : node.kind === 'now' ? 'now' : isDone ? 'done' : node.kind;
-  const isInProgress = !isDone && !isIssue && (node.kind === 'now' || node.kind === 'started');
+  const isDone =
+    node.processDone ??
+    (node.kind === "done" ||
+      (!isIssue &&
+        (node.inputQty ?? 0) > 0 &&
+        node.completedQty != null &&
+        node.completedQty >= (node.inputQty ?? 0) &&
+        remainingQty === 0));
+  const visualKind = isIssue
+    ? issueActive
+      ? "now"
+      : "issue"
+    : isDone
+      ? "done"
+      : node.kind;
+  const isInProgress =
+    !isDone && !isIssue && (node.kind === "now" || node.kind === "started");
 
   const hasRemaining =
     !isDone &&
@@ -105,11 +138,13 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
   const currentBlockedDays = node.idleDays ?? node.blockedDays;
   const isBlocked =
     !isIssue &&
-    (visualKind === 'now' || visualKind === 'started') &&
+    !isDone &&
+    hasRemaining &&
     currentBlockedDays != null &&
     currentBlockedDays > WIP_BLOCK_MIN_DAYS;
 
-  const hasHistory = visualKind === 'done' && maxIdle !== null && maxIdle > WIP_BLOCK_MIN_DAYS;
+  const hasHistory =
+    !isIssue && maxIdle !== null && maxIdle > WIP_BLOCK_MIN_DAYS;
 
   const remark = node.reason?.trim() || "";
   const hasRemark = Boolean(remark);
@@ -121,6 +156,7 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
     index === 0 ? "is-first" : "",
     !next ? "is-last" : "",
     hasRemaining ? "has-remaining" : "",
+    isConnectorWarning ? "has-gap-warning" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -132,14 +168,25 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
         {isInProgress && remainingQty !== null ? (
           <span className="fr-remaining">
             <BoxIcon />
-            {T.remaining(formatQty(remainingQty), unit || '—')}
+            {T.remaining(formatQty(remainingQty), unit || "—")}
           </span>
         ) : null}
       </div>
 
       {/* Negative source gaps are presented as parallel activity. */}
-      {next && gapDays !== null ? (
-        <span className="fr-gap">{gapDays < 0 ? T.parallelProcesses : `${gapDays}d`}</span>
+      {next && connectorLabel !== null ? (
+        <span
+          className={`fr-gap${isConnectorWarning ? " is-warning" : ""}`}
+          title={
+            waitingStatus ??
+            (gapDays !== null && gapDays >= 0
+              ? T.sdArrowTip(gapDays)
+              : undefined)
+          }
+          aria-label={`${waitingStatus ?? ""} ${connectorLabel}`.trim()}
+        >
+          {connectorLabel}
+        </span>
       ) : null}
 
       {/* Process node */}
@@ -151,40 +198,58 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
             <CheckIcon />
           </span>
         ) : null}
-
       </span>
 
       <span className="fr-name">{isIssue ? T.materialIssue : node.label}</span>
 
+      <div className="fr-date">
+        {isIssue ? (
+          <span>{ymd(node.date)}</span>
+        ) : isDone ? (
+          <span>
+            {node.date ? ymd(node.date) : "—"}
+            {" – "}
+            {node.endDate ? ymd(node.endDate) : "—"}
+          </span>
+        ) : nodeWaitingStatus ? (
+          <span className="fr-waiting-status">{nodeWaitingStatus}</span>
+        ) : node.firstSwipeDate || node.lastSwipeDate ? (
+          <span>
+            {node.date ? ymd(node.date) : "—"}
+            {" – "}
+            <span className="fr-in-progress">{T.sdInProgress}</span>
+          </span>
+        ) : (
+          <span>{T.sdTodo}</span>
+        )}
+      </div>
+
       {node.isOutsourced ? (
-        <span className="fr-outsourced" title={node.outsourcingCodes?.join(', ')}>
+        <span
+          className="fr-outsourced"
+          title={node.outsourcingCodes?.join(", ")}
+        >
           <Factory size={12} strokeWidth={1.8} aria-hidden="true" />
           {node.outsourcingCompleted ? T.outsourcedCompleted : T.outsourced}
         </span>
       ) : null}
 
-      <span className="fr-date">
-        {isIssue
-          ? ymd(node.date)
-          : node.firstSwipeDate && node.lastSwipeDate
-            ? `${ymd(node.firstSwipeDate)} - ${ymd(node.lastSwipeDate)}`
-            : ymd(node.firstSwipeDate ?? null)}
-      </span>
-
       {/* Idle and remark are always visible */}
       {hasWarning ? (
         <div className={`fr-block${isBlocked ? " is-current-block" : ""}`}>
-          {isBlocked || hasHistory ? <div className="fr-block-days">
-            {isBlocked ? <AlertIcon /> : <ClockIcon />}
+          {isBlocked || hasHistory ? (
+            <div className="fr-block-days">
+              {isBlocked ? <AlertIcon /> : <ClockIcon />}
 
-            <span>
-              {isBlocked
-                ? T.blockedDays(currentBlockedDays!)
-                : hasHistory
-                  ? T.maxIdle(maxIdle!)
-                  : T.cols.remark}
-            </span>
-          </div> : null}
+              <span>
+                {isBlocked
+                  ? T.blockedDays(currentBlockedDays!)
+                  : hasHistory
+                    ? T.maxIdle(maxIdle!)
+                    : T.cols.remark}
+              </span>
+            </div>
+          ) : null}
 
           {hasRemark ? <span className="fr-block-why">{remark}</span> : null}
         </div>
@@ -193,8 +258,17 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
   );
 };
 
-const RouteFlow = ({ nodes, unit }: { nodes: WipFlowNode[]; unit: string | null }) => {
-  const issueActive = !nodes.some(node => node.kind !== 'issue' && (node.firstSwipeDate || node.lastSwipeDate));
+const RouteFlow = ({
+  nodes,
+  unit,
+}: {
+  nodes: WipFlowNode[];
+  unit: string | null;
+}) => {
+  const issueActive = !nodes.some(
+    (node) =>
+      node.kind !== "issue" && (node.firstSwipeDate || node.lastSwipeDate),
+  );
   return (
     <section className="sd-card sd-flow">
       <div className="fr-wrap">
@@ -206,7 +280,9 @@ const RouteFlow = ({ nodes, unit }: { nodes: WipFlowNode[]; unit: string | null 
         >
           {nodes.map((node, index) => (
             <FlowStep
-              issueActive={issueActive && node.kind === 'issue' && Boolean(node.date)}
+              issueActive={
+                issueActive && node.kind === "issue" && Boolean(node.date)
+              }
               unit={unit}
               key={node.key}
               node={node}

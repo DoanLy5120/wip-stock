@@ -379,21 +379,6 @@ button { font: inherit; color: inherit; }
 .process-select-option .stage-icon, .process-select-all { width: 26px; height: 26px; flex: 0 0 26px; border-radius: 7px; }
 .process-select-all { display: grid; place-items: center; color: #5c7396; background: #e7edf6; }
 .process-select-check { margin-left: auto; flex-shrink: 0; }
-.search-submit {
-  height: 30px;
-  padding: 0 14px;
-  flex-shrink: 0;
-  border: 1px solid #c7d3e5;
-  border-radius: 7px;
-  background: var(--blue-50);
-  color: var(--blue-d);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 150ms ease;
-}
-.search-submit:hover { background: var(--blue-100); border-color: #a8bbd7; }
 .export-excel {
   display: inline-flex;
   align-items: center;
@@ -1986,6 +1971,46 @@ a.cell-style:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px
   background: #fff;
   border: 1px solid #e1e6ed;
   border-radius: 999px;
+}
+
+/* Warning between processes */
+.fr-gap.is-warning {
+  color: #b91c1c;
+  background: #fee2e2;
+  border: 1px solid #b91c1c;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 10px;
+  z-index: 4;
+}
+
+/* Highlight both halves of the warning connector */
+.fr:has(.fr-gap.is-warning)::after,
+.fr:has(.fr-gap.is-warning) + .fr::before {
+  background: #f59494;
+  height: 2px;
+}
+
+/* Process dates */
+.fr-date {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  white-space: nowrap;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.fr-in-progress {
+  color: #2563eb;
+  font-weight: 500;
+}
+
+/* Waiting for transfer / sewing */
+.fr-waiting-status {
+  color: #d97706;
+  font-weight: 500;
+  text-align: center;
 }
 
 /* Process name and dates */

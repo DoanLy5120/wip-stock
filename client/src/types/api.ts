@@ -9,6 +9,7 @@ export const WIP_AGE_CUTS = [15, 22, 29] as const;
 
 /** Minimum swipe silence in days for an idle warning. */
 export const WIP_BLOCK_MIN_DAYS = 2;
+export const WIP_TRANSFER_WARN_DAYS = 5;
 
 /** Max characters accepted in a blockage remark. */
 export const WIP_REMARK_MAX = 120;
@@ -135,6 +136,7 @@ export type WipFlowKind =
 
 export interface WipFlowNode {
   processDone?: boolean;
+  isCurrent?: boolean;
   isOutsourced?: boolean;
   outsourcingCompleted?: boolean;
   outsourcingCodes?: string[];
@@ -144,7 +146,12 @@ export interface WipFlowNode {
   date: string | null;
   firstSwipeDate?: string | null;
   lastSwipeDate: string | null;
+  endDate?: string | null;
+  transferQty?: number | null;
+  transferDate?: string | null;
   gapDays: number | null;
+  waitingDays?: number | null;
+  waitingStatus?: 'Waiting for Transfer' | 'Waiting for Sewing' | null;
 
   inputQty?: number | null;
   completedQty?: number | null;
