@@ -852,21 +852,26 @@ function buildFlow(current, timeline, history = [], asOf) {
 
     nodes.push({
       key: row.process,
-      kind:
-        isCurrent && (row.firstDate || row.lastDate)
+      kind: row.processDone
+        ? "done"
+        : isCurrent && (row.firstDate || row.lastDate)
           ? "now"
-          : row.processDone
-            ? "done"
-            : row.firstDate
-              ? "started"
-              : "todo",
+          : row.firstDate
+            ? "started"
+            : "todo",
+      isCurrent,
       processDone: Boolean(row.processDone),
       label: row.process,
 
       date: row.startDate ?? row.firstDate,
       firstSwipeDate: row.firstDate,
       lastSwipeDate: row.lastDate,
+      endDate: row.processDone ? row.endDate : null,
+      transferQty: nullableNumber(row.transferQty),
+      transferDate: row.transferDate ?? null,
       gapDays: nullableNumber(row.gapDays),
+      waitingDays: null,
+      waitingStatus: null,
 
       inputQty: nullableNumber(row.inputQty),
       completedQty: nullableNumber(row.completedQty),
@@ -896,10 +901,34 @@ function buildFlow(current, timeline, history = [], asOf) {
   // Connections follow the displayed first-swipe order, which can differ from
   // the routing order used by bi_wip_data.gap. Calculate only in memory.
   for (let i = 1; i < nodes.length; i++) {
-    nodes[i].gapDays = dayDiff(
-      nodes[i - 1].lastSwipeDate ?? nodes[i - 1].date,
-      nodes[i].firstSwipeDate,
-    );
+    const prev = nodes[i - 1];
+    const curr = nodes[i];
+
+    const prevEndDate = prev.kind === "issue" ? prev.date : prev.endDate;
+
+    const currStartDate = curr.date;
+
+    curr.gapDays =
+      prevEndDate && currStartDate ? dayDiff(prevEndDate, currStartDate) : null;
+  }
+
+  const cut = nodes.find((node) => node.key.toUpperCase() === "CUT");
+  const sew = nodes.find((node) => node.key.toUpperCase() === "SEW");
+
+  if (
+    cut?.processDone &&
+    cut.endDate &&
+    sew &&
+    !sew.processDone &&
+    !sew.firstSwipeDate
+  ) {
+    sew.waitingDays = dayDiff(cut.endDate, asOf);
+
+    if (cut.transferQty === 0) {
+      sew.waitingStatus = "Waiting for Transfer";
+    } else if (cut.transferQty > 0 && cut.transferDate) {
+      sew.waitingStatus = "Waiting for Sewing";
+    }
   }
 
   return nodes;
