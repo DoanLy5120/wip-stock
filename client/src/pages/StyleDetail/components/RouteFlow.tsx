@@ -102,12 +102,14 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
     remainingQty !== null &&
     remainingQty > 0;
 
+  const currentBlockedDays = node.idleDays ?? node.blockedDays;
   const isBlocked =
-    hasRemaining &&
-    node.blockedDays != null &&
-    node.blockedDays > WIP_BLOCK_MIN_DAYS;
+    !isIssue &&
+    (visualKind === 'now' || visualKind === 'started') &&
+    currentBlockedDays != null &&
+    currentBlockedDays > WIP_BLOCK_MIN_DAYS;
 
-  const hasHistory = maxIdle !== null && maxIdle > WIP_BLOCK_MIN_DAYS;
+  const hasHistory = visualKind === 'done' && maxIdle !== null && maxIdle > WIP_BLOCK_MIN_DAYS;
 
   const remark = node.reason?.trim() || "";
   const hasRemark = Boolean(remark);
@@ -177,16 +179,12 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
 
             <span>
               {isBlocked
-                ? T.blockedDays(node.blockedDays!)
+                ? T.blockedDays(currentBlockedDays!)
                 : hasHistory
                   ? T.maxIdle(maxIdle!)
                   : T.cols.remark}
             </span>
           </div> : null}
-
-          {isBlocked && hasHistory ? (
-            <span className="fr-block-meta">{T.maxIdle(maxIdle!)}</span>
-          ) : null}
 
           {hasRemark ? <span className="fr-block-why">{remark}</span> : null}
         </div>
