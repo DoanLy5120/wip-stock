@@ -14,21 +14,21 @@ export const WIP_TRANSFER_WARN_DAYS = 5;
 /** Max characters accepted in a blockage remark. */
 export const WIP_REMARK_MAX = 120;
 
-export const WIP_LEVEL_KEYS = ['green', 'yellow', 'orange', 'red'] as const;
+export const WIP_LEVEL_KEYS = ["green", "yellow", "orange", "red"] as const;
 export type WipLevelKey = (typeof WIP_LEVEL_KEYS)[number];
 
 export const WIP_LEVEL_LABELS: Record<WipLevelKey, string> = {
-  green: '≤ 14 days',
-  yellow: '15–21 days',
-  orange: '22–28 days',
-  red: '29+ days',
+  green: "≤ 14 days",
+  yellow: "15–21 days",
+  orange: "22–28 days",
+  red: "29+ days",
 };
 
 export const WIP_LEVEL_LEGENDS: Record<WipLevelKey, string> = {
-  green: 'Green · 0–14 days in WIP',
-  yellow: 'Yellow · 15–21 days in WIP',
-  orange: 'Orange · 22–28 days in WIP',
-  red: 'Red · 29 days or more in WIP',
+  green: "Green · 0–14 days in WIP",
+  yellow: "Yellow · 15–21 days in WIP",
+  orange: "Orange · 22–28 days in WIP",
+  red: "Red · 29 days or more in WIP",
 };
 
 /** One age bucket aggregated across every stage. */
@@ -62,7 +62,6 @@ export interface WipSummary {
   totalStyles: number;
   totalUsd: number;
 }
-
 
 export interface WipLot {
   stockId: number | null;
@@ -112,7 +111,6 @@ export interface WipLot {
   remarkBy: string | null;
 }
 
-
 export interface WipLotsResponse {
   asOf: string;
   rows: WipLot[];
@@ -130,9 +128,7 @@ export interface WipRemarkHistory {
   resolvedDate?: string | null;
 }
 
-
-export type WipFlowKind =
-  'issue' | 'done' | 'started' | 'now' | 'todo';
+export type WipFlowKind = "issue" | "done" | "started" | "now" | "todo";
 
 export interface WipFlowNode {
   processDone?: boolean;
@@ -151,11 +147,13 @@ export interface WipFlowNode {
   transferDate?: string | null;
   gapDays: number | null;
   waitingDays?: number | null;
-  waitingStatus?: 'Waiting for Transfer' | 'Waiting for Sewing' | null;
+  waitingStatus?: "Waiting for Transfer" | "Waiting for Sewing" | null;
 
   inputQty?: number | null;
   completedQty?: number | null;
   remainingQty?: number | null;
+  plannedRemainingQty?: number | null;
+  woQty?: number | null;
   idleDays?: number | null;
 
   maxIdle?: number | null;
@@ -173,7 +171,6 @@ export interface WipFlowNode {
   history?: WipRemarkHistory[];
 }
 
-
 export interface NplLine {
   seq: number;
   category: string;
@@ -187,7 +184,7 @@ export interface NplLine {
 
 export interface NplSheet {
   mo: string;
-  scope: 'MO';
+  scope: "MO";
   style: string | null;
   orderQty: number;
   lines: NplLine[];
