@@ -11,7 +11,7 @@ import { apiErrorMessage } from "@/utils/apiError";
 import { quantityTotals } from '@/utils/quantity';
 
 import AgeCards from "./components/AgeCards";
-import DashboardSkeleton from "./components/DashboardSkeleton";
+import DataLoader from '@/components/DataLoader';
 import StageBlock from "./components/StageBlock";
 import ProcessSelect from './components/ProcessSelect';
 import {
@@ -19,7 +19,7 @@ import {
   useWipSummary,
 } from "./hooks/useWipDashboard";
 
-const PAGE_SIZES = [5, 10, 20, 999];
+const PAGE_SIZES = [5, 10, 12, 20, 999];
 
 const SearchIcon = () => (
   <svg
@@ -65,12 +65,17 @@ const WipDashboard = () => {
 
   const [draft, setDraft] = useState(query);
   const [exporting, setExporting] = useState(false);
-  const [perStage, setPerStage] = useState(5);
+  const [perStage, setPerStage] = useState(() => process ? 12 : 5);
   const [pages, setPages] = useState<Record<string, number>>({});
 
   useEffect(() => {
     setDraft(query);
   }, [query]);
+
+  // A single department has more room; users can still choose another page size.
+  useEffect(() => {
+    setPerStage(process ? 12 : 5);
+  }, [process]);
 
   useEffect(() => {
     const nextQuery = draft.trim();
@@ -104,6 +109,16 @@ const WipDashboard = () => {
 
   const summary = summaryQuery.data;
   const asOf = summary?.asOf ?? lotsQuery.data?.asOf ?? "";
+  const orderedStages = useMemo(() => {
+    const stages = [...(summary?.stages ?? [])];
+    const isSock = (id: string) => id.trim().toUpperCase().startsWith('SOC');
+    const socks = stages.filter(stage => isSock(stage.id));
+    const others = stages.filter(stage => !isSock(stage.id));
+    const cutIndex = others.findIndex(stage => ['CUT', 'CUT#CUT', 'CUTTING'].includes(stage.id.trim().toUpperCase()));
+    if (cutIndex < 0) return stages;
+    others.splice(cutIndex + 1, 0, ...socks);
+    return others.map((stage, index) => ({ ...stage, seq: index + 1 }));
+  }, [summary]);
 
   const groups = useMemo(() => {
     const rows: WipLot[] = lotsQuery.data?.rows ?? [];
@@ -114,7 +129,7 @@ const WipDashboard = () => {
       byDept.set(row.deptId, list);
     });
 
-    return (summary?.stages ?? [])
+    return orderedStages
       .filter(stage => !process || stage.id === process)
       .filter((stage) => (byDept.get(stage.id)?.length ?? 0) > 0)
       .map((stage) => {
@@ -128,7 +143,7 @@ const WipDashboard = () => {
           );
         return { stage, lots };
       });
-  }, [lotsQuery.data, summary, process]);
+  }, [lotsQuery.data, orderedStages, process]);
 
   const rows = useMemo(
     () =>
@@ -207,7 +222,7 @@ const WipDashboard = () => {
 
       <main className="main dashboard-main">
         {isLoading ? (
-          <DashboardSkeleton />
+          <DataLoader />
         ) : isError ? (
           <section className="detail is-on">
             <div className="detail-card">
@@ -264,7 +279,7 @@ const WipDashboard = () => {
                   </div>
 
                   <div className="search-form" role="search">
-                    <ProcessSelect value={process} stages={summary?.stages ?? []} onChange={setProcess} />
+                    <ProcessSelect value={process} stages={orderedStages} onChange={setProcess} />
                     <div className={`search${draft ? " is-filled" : ""}`}>
                       <span className="search-ico" aria-hidden="true">
                         <SearchIcon />

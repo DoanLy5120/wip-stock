@@ -1,3 +1,4 @@
+import { getOutsourcedProcesses } from './wip-outsourcing.service.js';
 import { getPool, sql } from "./db.js";
 import { openQueryLiteral } from "./report-scope.js";
 // Legacy IGM rollback: restore this import and uncomment the two legacy sections;
@@ -689,24 +690,6 @@ async function getBottleneckHistory(wo) {
   return result.recordset;
 }
 
-async function getOutsourcedProcesses(mo) {
-  const pool = await getPool();
-  const result = await pool.request().query(`
-    SELECT DISTINCT process, processName, outsourcingCode, closeType
-    FROM OPENQUERY([RDS], '
-      SELECT p.def02 AS process, p.pro_name AS processName, s.def03 AS outsourcingCode,
-             s2.close_type AS closeType
-      FROM erp_t8_GI.dbo.sfc_mo2 s2
-      INNER JOIN erp_t8_GI.dbo.sfc_mo1 s1 ON s1.sheet_no = s2.mo_no0
-      INNER JOIN erp_t8_GI.dbo.bas_pro p ON s2.pro_no = p.pro_no
-      INNER JOIN erp_t8_GI.dbo.sfc_mo_ctrl s ON s.sheet_no = s1.sheet_no
-      WHERE s1.sheet_kind = ''0'' AND s1.sheet_no = ${openQueryLiteral(mo)}
-        AND (s.def03 LIKE ''VH%'' OR s.def03 LIKE ''VB%'' OR s.def03 LIKE ''VA%'')
-    ')
-  `);
-  return result.recordset;
-}
-
 export async function getStyleDetail(style, wo = null) {
   const asOf = await getAsOf();
   const rows = (await getOverviewData(asOf)).map(toLot);
@@ -732,7 +715,7 @@ export async function getStyleDetail(style, wo = null) {
   const [timeline, npl, outsourcedProcesses] = await Promise.all([
     getTimelineData(current.wo, current.mo),
     getNplData(current.mo, current),
-    getOutsourcedProcesses(current.mo),
+    getOutsourcedProcesses(current.mo, current.wo),
   ]);
 
   // Infer resolved episodes in memory. A detail GET never updates history tables.
@@ -788,7 +771,7 @@ export async function getStyleDetail(style, wo = null) {
         blockedDays: outsourcingCompleted ? null : node.blockedDays,
         outsourcingCodes: [
           ...new Set(
-            matches.map((item) => String(item.outsourcingCode).trim()),
+            matches.map((item) => String(item.outsourcingCode ?? "").trim()).filter(Boolean),
           ),
         ],
       };

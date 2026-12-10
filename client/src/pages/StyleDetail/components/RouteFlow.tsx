@@ -71,6 +71,7 @@ const formatQty = (qty: number) =>
   });
 
 interface FlowStepProps {
+  parallel: boolean;
   issueActive: boolean;
   unit: string | null;
   node: WipFlowNode;
@@ -78,7 +79,16 @@ interface FlowStepProps {
   next: WipFlowNode | undefined;
 }
 
-const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
+const isCompleted = (node: WipFlowNode) => node.processDone ?? (
+  node.kind === 'done' || (node.kind !== 'issue' && (node.inputQty ?? 0) > 0 &&
+    node.completedQty != null && node.completedQty >= (node.inputQty ?? 0) && node.remainingQty === 0)
+);
+
+const isActiveProduction = (node: WipFlowNode) =>
+  node.kind !== 'issue' && !isCompleted(node) &&
+  (node.kind === 'now' || node.kind === 'started') && (node.remainingQty ?? 0) > 0;
+
+const FlowStep = ({ node, index, next, unit, issueActive, parallel }: FlowStepProps) => {
   const gapDays = next?.gapDays ?? null;
   const waitingDays = next?.waitingDays ?? null;
   const waitingStatus =
@@ -111,14 +121,7 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
   const plannedRemainingQty = node.plannedRemainingQty ?? null;
 
   const isIssue = node.kind === "issue";
-  const isDone =
-    node.processDone ??
-    (node.kind === "done" ||
-      (!isIssue &&
-        (node.inputQty ?? 0) > 0 &&
-        node.completedQty != null &&
-        node.completedQty >= (node.inputQty ?? 0) &&
-        remainingQty === 0));
+  const isDone = isCompleted(node);
   const visualKind = isIssue
     ? issueActive
       ? "now"
@@ -202,6 +205,7 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
       </span>
 
       <span className="fr-name">{isIssue ? T.materialIssue : node.label}</span>
+      {parallel ? <span className="fr-parallel-status">Ⅱ {T.parallelProcesses}</span> : null}
 
       <div className="fr-date">
         {isIssue ? (
@@ -270,6 +274,7 @@ const RouteFlow = ({
     (node) =>
       node.kind !== "issue" && (node.firstSwipeDate || node.lastSwipeDate),
   );
+  const parallelNodes = nodes.filter(isActiveProduction);
   return (
     <section className="sd-card sd-flow">
       <div className="fr-wrap">
@@ -281,6 +286,7 @@ const RouteFlow = ({
         >
           {nodes.map((node, index) => (
             <FlowStep
+              parallel={parallelNodes.length > 1 && isActiveProduction(node)}
               issueActive={
                 issueActive && node.kind === "issue" && Boolean(node.date)
               }
