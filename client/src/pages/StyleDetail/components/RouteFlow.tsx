@@ -237,6 +237,9 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
         >
           <Factory size={12} strokeWidth={1.8} aria-hidden="true" />
           {node.outsourcingCompleted ? T.outsourcedCompleted : T.outsourced}
+          {node.outsourcingQuantities?.map((item, index) => item.qty != null ? (
+            <b key={`${item.unit ?? ''}-${index}`}> · {formatQty(item.qty)}{item.unit ? ` ${item.unit}` : ''}</b>
+          ) : null)}
         </span>
       ) : null}
 
