@@ -1,4 +1,4 @@
-import { getOutsourcedProcesses } from './wip-outsourcing.service.js';
+import { getOutsourcedProcesses, outsourcingQuantity, outsourcingQuantities } from './wip-outsourcing.service.js';
 import { getPool, sql } from "./db.js";
 import { openQueryLiteral } from "./report-scope.js";
 // Legacy IGM rollback: restore this import and uncomment the two legacy sections;
@@ -765,6 +765,8 @@ export async function getStyleDetail(style, wo = null) {
       return {
         ...node,
         isOutsourced: matches.length > 0,
+        outsourcingQty: outsourcingQuantity(matches),
+        outsourcingQuantities: outsourcingQuantities(matches),
         outsourcingCompleted,
         processDone: Boolean(node.processDone || outsourcingCompleted),
         kind: outsourcingCompleted && node.kind !== "now" ? "done" : node.kind,
