@@ -48,6 +48,7 @@ export async function loadSnapshotOverview() {
       WHERE x.mo_no = d.mo_no AND x.wo = d.wo
         AND (x.item_code = d.item_code OR (x.item_code IS NULL AND d.item_code IS NULL))
         AND (x.fst_date IS NOT NULL OR x.lst_date IS NOT NULL OR x.lst_time IS NOT NULL)
+        AND UPPER(LTRIM(RTRIM(COALESCE(x.proc_name, '')))) NOT LIKE 'WAREHOUSE%'
       ORDER BY x.is_cur DESC, x.lst_time DESC, x.lst_date DESC, x.fst_date DESC, x.id
     ) activity
     WHERE d.is_ov = 1 AND ISNULL(d.wo_done, 0) = 0
@@ -125,6 +126,7 @@ export async function loadSnapshotTimeline(wo, mo) {
            gap AS gapDays, swipe_dates AS swipeDates, is_cur AS isCurrent, proc_done AS processDone, has_data AS hasData, status, synced_at AS syncedAt
     FROM dbo.bi_wip_data
     WHERE wo = @wo AND mo_no = @mo AND NULLIF(LTRIM(RTRIM(proc_name)), '') IS NOT NULL
+      AND UPPER(LTRIM(RTRIM(proc_name))) NOT LIKE 'WAREHOUSE%'
     ORDER BY CASE WHEN seq IS NULL THEN 1 ELSE 0 END, seq, id;
   `);
   return result.recordset.map(row => ({ ...row,

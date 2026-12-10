@@ -71,7 +71,6 @@ const formatQty = (qty: number) =>
   });
 
 interface FlowStepProps {
-  parallel: boolean;
   issueActive: boolean;
   unit: string | null;
   node: WipFlowNode;
@@ -88,7 +87,8 @@ const isActiveProduction = (node: WipFlowNode) =>
   node.kind !== 'issue' && !isCompleted(node) &&
   (node.kind === 'now' || node.kind === 'started') && (node.remainingQty ?? 0) > 0;
 
-const FlowStep = ({ node, index, next, unit, issueActive, parallel }: FlowStepProps) => {
+const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
+  const parallelWithNext = Boolean(next && isActiveProduction(node) && isActiveProduction(next));
   const gapDays = next?.gapDays ?? null;
   const waitingDays = next?.waitingDays ?? null;
   const waitingStatus =
@@ -98,7 +98,9 @@ const FlowStep = ({ node, index, next, unit, issueActive, parallel }: FlowStepPr
         ? T.waitingForSewing
         : null;
   const connectorLabel =
-    waitingDays !== null
+    parallelWithNext
+      ? T.parallelProcesses
+      : waitingDays !== null
       ? T.waitingDays(waitingDays)
       : gapDays === null
         ? null
@@ -107,7 +109,7 @@ const FlowStep = ({ node, index, next, unit, issueActive, parallel }: FlowStepPr
           : `${gapDays}d`;
   const connectorDays = waitingDays ?? gapDays;
   const isConnectorWarning =
-    connectorDays !== null && connectorDays > WIP_TRANSFER_WARN_DAYS;
+    !parallelWithNext && connectorDays !== null && connectorDays > WIP_TRANSFER_WARN_DAYS;
 
   const nodeWaitingStatus =
     node.waitingStatus === "Waiting for Transfer"
@@ -182,12 +184,12 @@ const FlowStep = ({ node, index, next, unit, issueActive, parallel }: FlowStepPr
         <span
           className={`fr-gap${isConnectorWarning ? " is-warning" : ""}`}
           title={
-            waitingStatus ??
+            parallelWithNext ? T.parallelProcesses : waitingStatus ??
             (gapDays !== null && gapDays >= 0
               ? T.sdArrowTip(gapDays)
               : undefined)
           }
-          aria-label={`${waitingStatus ?? ""} ${connectorLabel}`.trim()}
+          aria-label={parallelWithNext ? T.parallelProcesses : `${waitingStatus ?? ""} ${connectorLabel}`.trim()}
         >
           {connectorLabel}
         </span>
@@ -205,7 +207,6 @@ const FlowStep = ({ node, index, next, unit, issueActive, parallel }: FlowStepPr
       </span>
 
       <span className="fr-name">{isIssue ? T.materialIssue : node.label}</span>
-      {parallel ? <span className="fr-parallel-status">Ⅱ {T.parallelProcesses}</span> : null}
 
       <div className="fr-date">
         {isIssue ? (
@@ -274,7 +275,6 @@ const RouteFlow = ({
     (node) =>
       node.kind !== "issue" && (node.firstSwipeDate || node.lastSwipeDate),
   );
-  const parallelNodes = nodes.filter(isActiveProduction);
   return (
     <section className="sd-card sd-flow">
       <div className="fr-wrap">
@@ -286,7 +286,6 @@ const RouteFlow = ({
         >
           {nodes.map((node, index) => (
             <FlowStep
-              parallel={parallelNodes.length > 1 && isActiveProduction(node)}
               issueActive={
                 issueActive && node.kind === "issue" && Boolean(node.date)
               }
