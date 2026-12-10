@@ -7,7 +7,7 @@ import { T } from "@/constants/wipLabels";
 import AppHeader from '@/components/AppHeader';
 import { apiErrorMessage } from "@/utils/apiError";
 
-import DetailSkeleton from "./components/DetailSkeleton";
+import DataLoader from '@/components/DataLoader';
 import NplPanel from "./components/NplPanel";
 import RouteFlow from "./components/RouteFlow";
 import StyleSummary from "./components/StyleSummary";
@@ -32,7 +32,7 @@ const StyleDetailPage = () => {
       <AppHeader updatedAt={detailQuery.dataUpdatedAt} />
 
       <main className="main detail-main">
-        {detailQuery.isLoading ? <DetailSkeleton /> : null}
+        {detailQuery.isLoading ? <DataLoader /> : null}
 
         {!detailQuery.isLoading && (detailQuery.isError || !data) ? (
           <div className="style-detail">

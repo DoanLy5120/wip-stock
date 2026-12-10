@@ -39,6 +39,8 @@ const en = {
     `Nothing matches “${q}”. Try a style number like AW26-TS-221 or a PO like PO-88302.`,
   emptyBody: (scope: string) => `Pick another age band or clear the filter to see styles in ${scope}.`,
 
+  loadingData: 'Loading WIP data',
+  loadingHint: 'Please wait while we prepare your dashboard.',
   loadError: 'Could not load the WIP snapshot.',
   retry: 'Retry',
 
@@ -123,6 +125,8 @@ const en = {
 
 const vi: typeof en = {
   ...en,
+  loadingData: 'Đang tải dữ liệu WIP',
+  loadingHint: 'Vui lòng chờ trong giây lát để hiển thị dữ liệu.',
   outsourcedCompleted: 'Gia công ngoài · Đã hoàn thành',
   materialIssuedPending: 'Phát liệu',
   parallelProcesses: 'Song song',
@@ -158,6 +162,8 @@ const vi: typeof en = {
 
 const zh: typeof en = {
   ...en,
+  loadingData: '正在加载在制品数据',
+  loadingHint: '正在准备数据，请稍候。',
   outsourcedCompleted: '外协加工 · 已完成',
   materialIssuedPending: '发料',
   parallelProcesses: '并行',
